@@ -79,14 +79,6 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 				Stone_HMI_Open_Win("sslPage");
 				return;
 			}
-			if (strncmp("btn_start",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
-				static_cast<Surfer*>(this->modulesPointer[0])->handlePush(1);
-				return;
-			}
-			if (strncmp("btn_stop", (const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
-				static_cast<Surfer*>(this->modulesPointer[0])->handlePush(0);
-				return;
-			}
 			return;
 	}
 }
