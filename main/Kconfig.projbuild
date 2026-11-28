@@ -50,4 +50,12 @@ menu "Touch360 HMI"
             Change this before deploying. The OTA upload is exposed on the
             local network at http://<device-ip>/.
 
+    config TOUCH360_HMI_PAGE_TEST
+        bool "Cycle HMI pages every 5 seconds (diagnostic)"
+        default n
+        help
+            Sends open_win to home, config, history and credits pages
+            periodically. Use it to verify the ESP32-to-HMI UART direction
+            and that the display responds.
+
 endmenu

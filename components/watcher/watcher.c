@@ -17,6 +17,22 @@
 
 static const char *TAG = "watcher";
 
+typedef struct {
+    bool initialized;
+    char info[96];
+    char btn_start[16];
+    char btn_stop[16];
+    char spins[24];
+    bool paper_up_cut;
+    bool paper_down_cut;
+    bool img_stop;
+    int progress;
+    uint32_t color;
+} watcher_cache_t;
+
+static watcher_cache_t s_cache;
+static control_view_t s_last_view = CONTROL_VIEW_HOME;
+
 static void push_json(const char *json) {
     if (!control_ui_push_json(json)) {
         ESP_LOGW(TAG, "Cola de UI llena");
@@ -41,15 +57,7 @@ static void push_visible(const char *widget, bool visible) {
     }
 }
 
-static void push_progress(uint32_t spins, uint32_t max_spins) {
-    int percent = 0;
-    if (max_spins > 0) {
-        percent = (int)((spins * 100U + max_spins / 2U) / max_spins);
-        if (percent > 100) {
-            percent = 100;
-        }
-    }
-
+static void push_progress(int percent) {
     char json[256];
     if (stone_hmi_build_set_value_int(json, sizeof(json), "progress_bar",
                                       "barProgress", percent) == ESP_OK) {
@@ -62,6 +70,40 @@ static void push_progress_color(uint32_t color) {
     if (stone_hmi_build_set_color(json, sizeof(json), "barProgress",
                                   "fg_color", color) == ESP_OK) {
         push_json(json);
+    }
+}
+
+static bool update_text(char *cache,
+                        size_t cache_size,
+                        const char *type,
+                        const char *widget,
+                        const char *text) {
+    if (s_cache.initialized && strcmp(cache, text) == 0) {
+        return false;
+    }
+    snprintf(cache, cache_size, "%s", text);
+    push_text(type, widget, text);
+    return true;
+}
+
+static void update_visible(const char *widget, bool visible, bool *cache) {
+    if (!s_cache.initialized || *cache != visible) {
+        *cache = visible;
+        push_visible(widget, visible);
+    }
+}
+
+static void update_progress(int percent) {
+    if (!s_cache.initialized || s_cache.progress != percent) {
+        s_cache.progress = percent;
+        push_progress(percent);
+    }
+}
+
+static void update_color(uint32_t color) {
+    if (!s_cache.initialized || s_cache.color != color) {
+        s_cache.color = color;
+        push_progress_color(color);
     }
 }
 
@@ -92,15 +134,32 @@ static const char *status_text(motor_status_t status, char *buffer,
     return "unknown";
 }
 
+static const char *button_start_text(motor_status_t status) {
+    if (status == MOTOR_RUNNING || status == MOTOR_RUNNING_WITH_BREAK) {
+        return "Pausar";
+    }
+    if (status == MOTOR_PAUSED || status == MOTOR_PAUSED_BY_ERROR) {
+        return "Seguir";
+    }
+    return "Iniciar";
+}
+
 static void watcher_task(void *argument) {
     (void)argument;
 
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(WATCHER_PERIOD_MS));
 
-        if (control_get_view() != CONTROL_VIEW_HOME) {
+        const control_view_t view = control_get_view();
+        if (view != CONTROL_VIEW_HOME) {
+            s_last_view = view;
             continue;
         }
+
+        if (s_last_view != CONTROL_VIEW_HOME) {
+            s_cache.initialized = false;
+        }
+        s_last_view = view;
 
         const motor_status_t status = motor_get_status();
         const int velocity = motor_get_velocity();
@@ -108,53 +167,49 @@ static void watcher_task(void *argument) {
         const uint32_t max_spins = motor_get_max_spins();
 
         char info[96];
-        const char *text = status_text(status, info, sizeof(info), velocity);
-        push_text("label", "lbDebug", text);
+        update_text(s_cache.info, sizeof(s_cache.info), "label", "lbDebug",
+                    status_text(status, info, sizeof(info), velocity));
 
-        push_visible("imgPaperUpX",
-                     motor_get_paper_up() == COMMODITY_CUT);
-        push_visible("imgPaperDownX",
-                     motor_get_paper_down() == COMMODITY_CUT);
+        const bool paper_up_cut =
+            motor_get_paper_up() == COMMODITY_CUT;
+        const bool paper_down_cut =
+            motor_get_paper_down() == COMMODITY_CUT;
+        update_visible("imgPaperUpX", paper_up_cut, &s_cache.paper_up_cut);
+        update_visible("imgPaperDownX", paper_down_cut,
+                       &s_cache.paper_down_cut);
 
-        push_text("button", "btnStop",
-                  status == MOTOR_FINISHED ? "Nuevo" : "Parar");
+        update_text(s_cache.btn_stop, sizeof(s_cache.btn_stop), "button",
+                    "btnStop", status == MOTOR_FINISHED ? "Nuevo" : "Parar");
+        update_text(s_cache.btn_start, sizeof(s_cache.btn_start), "button",
+                    "btnStart", button_start_text(status));
 
-        if (status == MOTOR_HALTED) {
-            char json[256];
-            if (stone_hmi_build_set_value_int(json, sizeof(json),
-                                              "progress_bar", "barProgress",
-                                              0) == ESP_OK) {
-                push_json(json);
+        int percent = 0;
+        if (max_spins > 0) {
+            percent = (int)((spins * 100U + max_spins / 2U) / max_spins);
+            if (percent > 100) {
+                percent = 100;
             }
         }
-
-        if (status == MOTOR_HALTED || status == MOTOR_FINISHED) {
-            push_progress_color(PROGRESS_COLOR_STOPPED);
-        }
-
-        if (status == MOTOR_PAUSED || status == MOTOR_PAUSED_BY_ERROR) {
-            push_text("button", "btnStart", "Seguir");
-
-            char spins_text[24];
-            snprintf(spins_text, sizeof(spins_text), "%" PRIu32, spins);
-            push_text("label", "lblSpinsCurrent", spins_text);
-            push_progress(spins, max_spins);
-        }
-
-        if (status != MOTOR_RUNNING && status != MOTOR_RUNNING_WITH_BREAK) {
-            push_visible("imgStop", true);
-            continue;
-        }
-
-        push_visible("imgStop", false);
-        push_text("button", "btnStop", "Parar");
-        push_text("button", "btnStart", "Pausar");
-        push_progress_color(PROGRESS_COLOR_RUNNING);
+        update_progress(percent);
 
         char spins_text[24];
         snprintf(spins_text, sizeof(spins_text), "%" PRIu32, spins);
-        push_text("label", "lblSpinsCurrent", spins_text);
-        push_progress(spins, max_spins);
+        update_text(s_cache.spins, sizeof(s_cache.spins), "label",
+                    "lblSpinsCurrent", spins_text);
+
+        const bool running = status == MOTOR_RUNNING ||
+                             status == MOTOR_RUNNING_WITH_BREAK;
+        update_visible("imgStop", !running, &s_cache.img_stop);
+
+        uint32_t color = s_cache.color;
+        if (running) {
+            color = PROGRESS_COLOR_RUNNING;
+        } else if (status == MOTOR_HALTED || status == MOTOR_FINISHED) {
+            color = PROGRESS_COLOR_STOPPED;
+        }
+        update_color(color);
+
+        s_cache.initialized = true;
     }
 }
 

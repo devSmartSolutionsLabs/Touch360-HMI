@@ -58,44 +58,6 @@ static size_t build_frame(uint8_t *out, uint16_t cmd, const char *payload) {
     return len + 12;
 }
 
-struct UartProbe {
-    int tx;
-    int rx;
-};
-
-static void probe_hmi_pins(void) {
-    stone_hmi_reset_rx_count();
-    vTaskDelay(pdMS_TO_TICKS(1500));
-    if (stone_hmi_rx_count() > 0) {
-        ESP_LOGI(TAG, "HMI detectada en TX=%d RX=%d", HMI_UART_TX, HMI_UART_RX);
-        return;
-    }
-
-    static const UartProbe probes[] = {
-        {13, 5},
-        {5, 13},
-        {14, 13},
-        {13, 14},
-    };
-
-    for (size_t index = 0; index < sizeof(probes) / sizeof(probes[0]); ++index) {
-        stone_hmi_set_pins(probes[index].tx, probes[index].rx);
-        stone_hmi_reset_rx_count();
-        stone_hmi_sys_hello();
-        vTaskDelay(pdMS_TO_TICKS(1500));
-        if (stone_hmi_rx_count() > 0) {
-            ESP_LOGI(TAG, "HMI detectada en TX=%d RX=%d", probes[index].tx,
-                     probes[index].rx);
-            return;
-        }
-    }
-
-    stone_hmi_set_pins(HMI_UART_TX, HMI_UART_RX);
-    ESP_LOGW(TAG,
-             "HMI sin respuesta en 5/14, 13/5, 5/13, 14/13 y 13/14. "
-             "Revisar TX/RX/GND, alimentación y baudaje.");
-}
-
 static void test_frame_cb(const stone_hmi_frame_t *frame, void *user) {
     auto *state = static_cast<TestState *>(user);
     state->frames++;
@@ -220,7 +182,6 @@ extern "C" void app_main(void) {
                                    115200, display_handle_frame, NULL));
     ESP_LOGI(TAG, "STONE V2.1 en UART2 (TX=%d, RX=%d)", HMI_UART_TX,
              HMI_UART_RX);
-    probe_hmi_pins();
 
     const esp_err_t motor_error = motor_init();
     if (motor_error != ESP_OK) {
@@ -249,6 +210,24 @@ extern "C" void app_main(void) {
                  motor_get_spins(), motor_get_max_spins(),
                  (int)motor_get_paper_up(), (int)motor_get_paper_down(),
                  (int)control_get_view(), network_is_connected() ? 1 : 0);
+
+#if CONFIG_TOUCH360_HMI_PAGE_TEST
+        static const char *pages[] = {
+            "home_page",
+            "configPage",
+            "historyPage",
+            "sslPage",
+        };
+        static size_t page_index = 0;
+        ESP_LOGI(TAG, "PAGE TEST -> %s (TX=%d)", pages[page_index],
+                 HMI_UART_TX);
+        const esp_err_t page_error = stone_hmi_open_win(pages[page_index]);
+        if (page_error != ESP_OK) {
+            ESP_LOGW(TAG, "open_win falló: %s", esp_err_to_name(page_error));
+        }
+        page_index = (page_index + 1) % (sizeof(pages) / sizeof(pages[0]));
+#endif
+
         vTaskDelay(pdMS_TO_TICKS(5000));
     }
 }
