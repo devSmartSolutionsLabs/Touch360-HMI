@@ -1,4 +1,3 @@
-#include "Display.hpp"
 #include "Control.hpp"
 #include "Motor.hpp"
 #include "Watcher.hpp"
@@ -26,9 +25,6 @@ void setup() {
 	Serial.begin(115200);
 
 	motor = Motor::getInstance();
-
-	Display * display = new Display("hmi");
-	display->start();
 
 	Watcher * watcher = new Watcher("wtc");
 	watcher->start();
