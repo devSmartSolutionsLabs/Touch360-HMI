@@ -56,6 +56,12 @@ esp_err_t stone_hmi_init(uart_port_t port,
                          stone_hmi_frame_cb_t callback,
                          void *user);
 
+esp_err_t stone_hmi_set_pins(int tx_pin, int rx_pin);
+
+uint32_t stone_hmi_rx_count(void);
+
+void stone_hmi_reset_rx_count(void);
+
 /**
  * Envía un comando JSON con el formato legado MCU->HMI: ST<json>ET.
  */

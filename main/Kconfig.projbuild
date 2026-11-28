@@ -29,4 +29,25 @@ menu "Touch360 HMI"
             When enabled, the motor refuses to start unless both paper
             sensors report PRESENT. Disabled by default for bench testing.
 
+    config TOUCH360_WIFI_SSID
+        string "WiFi SSID"
+        default ""
+        help
+            WiFi network name. Leave empty to disable WiFi and OTA.
+
+    config TOUCH360_WIFI_PASSWORD
+        string "WiFi password"
+        default ""
+
+    config TOUCH360_OTA_USERNAME
+        string "OTA HTTP basic auth username"
+        default "admin"
+
+    config TOUCH360_OTA_PASSWORD
+        string "OTA HTTP basic auth password"
+        default "touch360"
+        help
+            Change this before deploying. The OTA upload is exposed on the
+            local network at http://<device-ip>/.
+
 endmenu

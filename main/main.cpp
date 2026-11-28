@@ -15,6 +15,7 @@
 #include "control.h"
 #include "display.h"
 #include "motor.h"
+#include "network.h"
 #include "nvs_flash.h"
 #include "stone_hmi.h"
 #include "watcher.h"
@@ -55,6 +56,44 @@ static size_t build_frame(uint8_t *out, uint16_t cmd, const char *payload) {
     out[10 + len] = (uint8_t)(crc >> 8);
     out[11 + len] = (uint8_t)(crc & 0xFF);
     return len + 12;
+}
+
+struct UartProbe {
+    int tx;
+    int rx;
+};
+
+static void probe_hmi_pins(void) {
+    stone_hmi_reset_rx_count();
+    vTaskDelay(pdMS_TO_TICKS(1500));
+    if (stone_hmi_rx_count() > 0) {
+        ESP_LOGI(TAG, "HMI detectada en TX=%d RX=%d", HMI_UART_TX, HMI_UART_RX);
+        return;
+    }
+
+    static const UartProbe probes[] = {
+        {13, 5},
+        {5, 13},
+        {14, 13},
+        {13, 14},
+    };
+
+    for (size_t index = 0; index < sizeof(probes) / sizeof(probes[0]); ++index) {
+        stone_hmi_set_pins(probes[index].tx, probes[index].rx);
+        stone_hmi_reset_rx_count();
+        stone_hmi_sys_hello();
+        vTaskDelay(pdMS_TO_TICKS(1500));
+        if (stone_hmi_rx_count() > 0) {
+            ESP_LOGI(TAG, "HMI detectada en TX=%d RX=%d", probes[index].tx,
+                     probes[index].rx);
+            return;
+        }
+    }
+
+    stone_hmi_set_pins(HMI_UART_TX, HMI_UART_RX);
+    ESP_LOGW(TAG,
+             "HMI sin respuesta en 5/14, 13/5, 5/13, 14/13 y 13/14. "
+             "Revisar TX/RX/GND, alimentación y baudaje.");
 }
 
 static void test_frame_cb(const stone_hmi_frame_t *frame, void *user) {
@@ -181,6 +220,7 @@ extern "C" void app_main(void) {
                                    115200, display_handle_frame, NULL));
     ESP_LOGI(TAG, "STONE V2.1 en UART2 (TX=%d, RX=%d)", HMI_UART_TX,
              HMI_UART_RX);
+    probe_hmi_pins();
 
     const esp_err_t motor_error = motor_init();
     if (motor_error != ESP_OK) {
@@ -194,16 +234,21 @@ extern "C" void app_main(void) {
     ESP_ERROR_CHECK(display_init());
     ESP_ERROR_CHECK(watcher_init());
 
+    const esp_err_t network_error = network_init();
+    if (network_error != ESP_OK) {
+        ESP_LOGW(TAG, "network_init: %s", esp_err_to_name(network_error));
+    }
+
     stone_hmi_sys_hello();
 
     while (true) {
         ESP_LOGI(TAG,
                  "status=%d velocity=%d spins=%" PRIu32 "/%" PRIu32
-                 " paperUp=%d paperDown=%d view=%d",
+                 " paperUp=%d paperDown=%d view=%d wifi=%d",
                  (int)motor_get_status(), motor_get_velocity(),
                  motor_get_spins(), motor_get_max_spins(),
                  (int)motor_get_paper_up(), (int)motor_get_paper_down(),
-                 (int)control_get_view());
+                 (int)control_get_view(), network_is_connected() ? 1 : 0);
         vTaskDelay(pdMS_TO_TICKS(5000));
     }
 }

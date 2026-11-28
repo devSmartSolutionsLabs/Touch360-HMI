@@ -12,6 +12,18 @@ static const char *TAG = "stone_hmi";
 static uart_port_t s_port = UART_NUM_2;
 static stone_hmi_parser_t s_parser;
 static bool s_initialized = false;
+static stone_hmi_frame_cb_t s_callback = NULL;
+static void *s_user = NULL;
+static volatile uint32_t s_rx_count = 0;
+static uint32_t s_raw_bytes = 0;
+
+static void stone_hmi_frame_bridge(const stone_hmi_frame_t *frame, void *user) {
+    (void)user;
+    ++s_rx_count;
+    if (s_callback != NULL) {
+        s_callback(frame, s_user);
+    }
+}
 
 static void stone_hmi_rx_task(void *arg) {
     (void)arg;
@@ -21,6 +33,11 @@ static void stone_hmi_rx_task(void *arg) {
         const int read = uart_read_bytes(s_port, buffer, sizeof(buffer),
                                          portMAX_DELAY);
         if (read > 0) {
+            if (s_raw_bytes < 128) {
+                ESP_LOGI(TAG, "RX crudo: %d bytes", read);
+                ESP_LOG_BUFFER_HEXDUMP(TAG, buffer, read, ESP_LOG_INFO);
+            }
+            s_raw_bytes += (uint32_t)read;
             stone_hmi_parser_feed(&s_parser, buffer, (size_t)read);
         }
     }
@@ -61,7 +78,10 @@ esp_err_t stone_hmi_init(uart_port_t port,
     }
 
     s_port = port;
-    stone_hmi_parser_init(&s_parser, callback, user);
+    s_callback = callback;
+    s_user = user;
+    s_rx_count = 0;
+    stone_hmi_parser_init(&s_parser, stone_hmi_frame_bridge, NULL);
 
     if (xTaskCreate(stone_hmi_rx_task, "stone_rx", 4096, NULL, 10, NULL) !=
         pdPASS) {
@@ -73,6 +93,28 @@ esp_err_t stone_hmi_init(uart_port_t port,
     ESP_LOGI(TAG, "UART%d lista: TX=%d RX=%d baud=%d", (int)port, tx_pin,
              rx_pin, baud);
     return ESP_OK;
+}
+
+esp_err_t stone_hmi_set_pins(int tx_pin, int rx_pin) {
+    if (!s_initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    const esp_err_t error = uart_set_pin(s_port, tx_pin, rx_pin,
+                                         UART_PIN_NO_CHANGE,
+                                         UART_PIN_NO_CHANGE);
+    if (error == ESP_OK) {
+        ESP_LOGI(TAG, "UART%d pines cambiados: TX=%d RX=%d", (int)s_port,
+                 tx_pin, rx_pin);
+    }
+    return error;
+}
+
+uint32_t stone_hmi_rx_count(void) {
+    return s_rx_count;
+}
+
+void stone_hmi_reset_rx_count(void) {
+    s_rx_count = 0;
 }
 
 esp_err_t stone_hmi_send_json(const char *json) {
