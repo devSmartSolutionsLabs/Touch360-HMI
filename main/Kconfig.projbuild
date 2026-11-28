@@ -1,0 +1,17 @@
+menu "Touch360 HMI"
+
+    config TOUCH360_HMI_UART_TX
+        int "HMI UART TX GPIO"
+        default 14
+        range 0 39
+        help
+            GPIO connected to the HMI RX line. The current Touch360 code uses 14.
+
+    config TOUCH360_HMI_UART_RX
+        int "HMI UART RX GPIO"
+        default 5
+        range 0 39
+        help
+            GPIO connected to the HMI TX line. The current Touch360 code uses 5.
+
+endmenu

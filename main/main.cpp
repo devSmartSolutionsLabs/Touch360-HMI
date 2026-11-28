@@ -14,7 +14,16 @@
 
 #include "stone_hmi.h"
 
+#ifndef CONFIG_TOUCH360_HMI_UART_TX
+#define CONFIG_TOUCH360_HMI_UART_TX 14
+#endif
+#ifndef CONFIG_TOUCH360_HMI_UART_RX
+#define CONFIG_TOUCH360_HMI_UART_RX 5
+#endif
+
 static const char *TAG = "touch360";
+static constexpr int HMI_UART_TX = CONFIG_TOUCH360_HMI_UART_TX;
+static constexpr int HMI_UART_RX = CONFIG_TOUCH360_HMI_UART_RX;
 
 struct TestState {
     int frames;
@@ -158,9 +167,10 @@ extern "C" void app_main(void) {
 
     stone_parser_self_test();
 
-    ESP_ERROR_CHECK(stone_hmi_init(UART_NUM_2, 14, 5, 115200,
-                                   on_stone_frame, NULL));
-    ESP_LOGI(TAG, "Fase 1: STONE V2.1 en UART2 (TX=14, RX=5)");
+    ESP_ERROR_CHECK(stone_hmi_init(UART_NUM_2, HMI_UART_TX, HMI_UART_RX,
+                                   115200, on_stone_frame, NULL));
+    ESP_LOGI(TAG, "Fase 1: STONE V2.1 en UART2 (TX=%d, RX=%d)", HMI_UART_TX,
+             HMI_UART_RX);
 
     int counter = 0;
 
