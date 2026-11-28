@@ -35,11 +35,6 @@ class Control {
 		Preferences preferences;
 
 	public:
-		enum DisplayStatus {
-			SENDING,
-			RECEIVING
-		};
-
 		enum View {
 			HOME,
 			CONFIGURATION,
@@ -53,26 +48,9 @@ class Control {
 		void operator=(const Control &) = delete;
 
 		/**
-		 * Queue as display instructions buffer.
-		 */
-		Queue<String> messagesQueue;
-
-		/**
 		 * Queue to Glooger.
 		 */
 		Queue<Gloog> gloogerQueue;
-
-		/**
-		 * Set instruction type for sending in display.
-		 */
-		void setDisplaySending();
-
-		/**
-		 * Set instruction type for receiving in display.
-		 */
-		void setDisplayReceiving();
-
-		DisplayStatus getDisplayStatus() const;
 
 		void setRollQuantity(unsigned int typeIndex, unsigned int position, unsigned int value);
 
@@ -91,9 +69,6 @@ class Control {
 		void setNetworkSsid(String networkSsid);
 
 		void addGloog(GloogerEvent event, Status status, unsigned int data = 0);
-
-	private:
-		DisplayStatus displayStatus;
 };
 
 #endif

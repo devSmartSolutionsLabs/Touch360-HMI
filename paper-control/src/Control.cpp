@@ -13,7 +13,7 @@ Control * Control::getInstance() {
 	return control;
 }
 
-Control::Control() : displayStatus(RECEIVING), messagesQueue(25), gloogerQueue(200), view(HOME) {
+Control::Control() : messagesQueue(25), gloogerQueue(200), view(HOME) {
 	unsigned int rollIndex = (sizeof(this->rolls) / sizeof(*this->rolls));
 	char strRoll[5];
 	while(rollIndex--) {
@@ -29,28 +29,6 @@ Control::Control() : displayStatus(RECEIVING), messagesQueue(25), gloogerQueue(2
 	Network::PASSWORD = this->preferences.getString("netPassword", PRIVATE_NETWORK_PASSWORD);
 
 	Network::getInstance()->connect();
-}
-
-void Control::setDisplaySending() {
-	this->displayStatus = Control::SENDING;
-
-	// For receiving always pins are high
-	digitalWrite(25, HIGH);
-	digitalWrite(26, HIGH);
-	digitalWrite(27, HIGH);
-}
-
-void Control::setDisplayReceiving() {
-	this->displayStatus = Control::RECEIVING;
-
-	// For receiving always pins are low
-	digitalWrite(25, LOW);
-	digitalWrite(26, LOW);
-	digitalWrite(27, LOW);
-}
-
-Control::DisplayStatus Control::getDisplayStatus() const {
-	return this->displayStatus;
 }
 
 void Control::setRollQuantity(unsigned int typeIndex, unsigned int position, unsigned int newValue) {
