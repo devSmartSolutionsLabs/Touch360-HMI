@@ -2,7 +2,6 @@
 
 #include "Stone_HMI_Define.h"
 
-#include "private.hpp"
 
 Control * Control::control = nullptr;
 
@@ -94,11 +93,6 @@ Control::Control() : messagesQueue(25), gloogerQueue(200), view(HOME) {
 	}
 
 	this->preferences.begin("global", false);
-
-	Network::SSID = this->preferences.getString("netSsid", PRIVATE_NETWORK_SSID);
-	Network::PASSWORD = this->preferences.getString("netPassword", PRIVATE_NETWORK_PASSWORD);
-
-	Network::getInstance()->connect();
 }
 
 void Control::setRollQuantity(unsigned int typeIndex, unsigned int position, unsigned int newValue) {
@@ -144,40 +138,4 @@ void Control::saveMaxVelocity(int maxVelocity) {
 
 int Control::getMaxVelocity() {
 	return this->preferences.getInt("maxVelocity", 0);
-}
-
-void Control::setNetworkPassword(String networkPassword) {
-	Network::PASSWORD = networkPassword;
-
-	this->preferences.putString("netSsid", networkPassword);
-}
-
-void Control::setNetworkSsid(String networkSsid) {
-	Network::SSID = networkSsid;
-
-	this->preferences.putString("netSsid", networkSsid);
-}
-
-void Control::addGloog(GloogerEvent event, Status status, unsigned int data) {
-	if(WiFi.status() != WL_CONNECTED) {
-		// We lose this log
-		return;
-	}
-
-	Gloog log;
-	log.type = event;
-	log.status = status;
-	log.data = data;
-
-	time_t now;
-	struct tm timeinfo;
-	if(!getLocalTime(&timeinfo)) {
-		Serial.println("Failed to obtain time");
-		log.unixtime = 0;
-	}
-	else {
-		time(&log.unixtime);
-	}
-
-	this->gloogerQueue.push(log);
 }

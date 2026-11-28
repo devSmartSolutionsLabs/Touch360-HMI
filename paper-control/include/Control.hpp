@@ -77,12 +77,6 @@ class Control {
 		void saveMaxVelocity(int maxVelocity);
 
 		int getMaxVelocity();
-
-		// Set and save credentials of network
-		void setNetworkPassword(String networkPassword);
-		void setNetworkSsid(String networkSsid);
-
-		void addGloog(GloogerEvent event, Status status, unsigned int data = 0);
 };
 
 #endif
