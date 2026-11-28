@@ -14,4 +14,19 @@ menu "Touch360 HMI"
         help
             GPIO connected to the HMI TX line. The current Touch360 code uses 5.
 
+    config TOUCH360_MOTOR_MAX_VELOCITY
+        int "Default motor max angular velocity"
+        default 600
+        range 0 1200
+        help
+            Initial maximum PWM value for the motor. The old Touch360 code
+            allowed values up to 1200.
+
+    config TOUCH360_REQUIRE_PAPER
+        bool "Require both paper sensors present to start"
+        default n
+        help
+            When enabled, the motor refuses to start unless both paper
+            sensors report PRESENT. Disabled by default for bench testing.
+
 endmenu
