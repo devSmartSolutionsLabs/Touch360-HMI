@@ -9,6 +9,7 @@ Control * Control::control = nullptr;
 Control * Control::getInstance() {
 	if(control == nullptr) {
 		control = new Control();
+		control->beginSerialPort(Serial2, 115200, SERIAL_8N1, 5, 14);
 	}
 
 	return control;
