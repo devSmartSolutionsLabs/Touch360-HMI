@@ -2,6 +2,7 @@
 
 #include "Stone_HMI_Define.h"
 
+extern HMI_ProtocolMsg hmi_msg;
 
 Control * Control::control = nullptr;
 
