@@ -2,7 +2,6 @@
 #define CONTROL_INC
 
 #include "Status.hpp"
-#include "Queue.h"
 
 #include <Preferences.h>
 
@@ -24,7 +23,6 @@ struct Gloog {
 
 struct Roll {
 	unsigned int maxSpinsQuantity;
-	Queue<unsigned int> history;
 	String name;
 	Preferences preferences;
 };
@@ -60,11 +58,6 @@ class Control {
 		 * Make something with message after receiving it via serial port.
 		 */
 		void processMessage(unsigned char * message, size_t length, bool printable);
-
-		/**
-		 * Queue to Glooger.
-		 */
-		Queue<Gloog> gloogerQueue;
 
 		void setRollQuantity(unsigned int typeIndex, unsigned int position, unsigned int value);
 
