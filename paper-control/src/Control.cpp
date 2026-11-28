@@ -83,7 +83,7 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 	}
 }
 
-Control::Control() : messagesQueue(25), gloogerQueue(200), view(HOME) {
+Control::Control() : view(HOME) {
 	unsigned int rollIndex = (sizeof(this->rolls) / sizeof(*this->rolls));
 	char strRoll[5];
 	while(rollIndex--) {
