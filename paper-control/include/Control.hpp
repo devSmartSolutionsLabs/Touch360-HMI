@@ -6,6 +6,10 @@
 
 #include <Preferences.h>
 
+#ifndef APPLICATION_SERIAL_BUFFER_SIZE
+#define APPLICATION_SERIAL_BUFFER_SIZE 512
+#endif
+
 enum GloogerEvent {
 	LOG,
 	STOCK
@@ -46,6 +50,16 @@ class Control {
 		static Control * getInstance();
 		Control(Control &other) = delete;
 		void operator=(const Control &) = delete;
+
+		/**
+		 * To set things for UART buffer and callbacks.
+		 */
+		void beginSerialPort(HardwareSerial& serial, unsigned long baud = 115200, uint32_t config = SERIAL_8N1, int8_t rxPin = -1, int8_t txPin = -1);
+
+		/**
+		 * Make something with message after receiving it via serial port.
+		 */
+		void processMessage(unsigned char * message, size_t length, bool printable);
 
 		/**
 		 * Queue to Glooger.
