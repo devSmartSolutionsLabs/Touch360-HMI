@@ -1,4 +1,6 @@
 #include <cinttypes>
+#include <cstdio>
+#include <cstring>
 
 #include "driver/gpio.h"
 #include "esp_chip_info.h"
@@ -10,7 +12,117 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "stone_hmi.h"
+
 static const char *TAG = "touch360";
+
+struct TestState {
+    int frames;
+    uint16_t cmd;
+    uint16_t len;
+    char data[STONE_HMI_MAX_PAYLOAD + 1];
+};
+
+static size_t build_frame(uint8_t *out, uint16_t cmd, const char *payload) {
+    const size_t len = strlen(payload);
+    out[0] = 'S';
+    out[1] = 'T';
+    out[2] = '<';
+    out[3] = (uint8_t)(cmd >> 8);
+    out[4] = (uint8_t)(cmd & 0xFF);
+    out[5] = (uint8_t)(len >> 8);
+    out[6] = (uint8_t)(len & 0xFF);
+    memcpy(out + 7, payload, len);
+    out[7 + len] = '>';
+    out[8 + len] = 'E';
+    out[9 + len] = 'T';
+
+    const uint16_t crc = stone_hmi_crc16(out, len + 10);
+    out[10 + len] = (uint8_t)(crc >> 8);
+    out[11 + len] = (uint8_t)(crc & 0xFF);
+    return len + 12;
+}
+
+static void test_frame_cb(const stone_hmi_frame_t *frame, void *user) {
+    auto *state = static_cast<TestState *>(user);
+    state->frames++;
+    state->cmd = frame->cmd;
+    state->len = frame->len;
+    memcpy(state->data, frame->data, frame->len);
+    state->data[frame->len] = '\0';
+}
+
+static bool stone_parser_self_test(void) {
+    bool ok = true;
+    uint8_t frame[512];
+    stone_hmi_parser_t parser;
+    TestState state = {};
+
+    stone_hmi_parser_init(&parser, test_frame_cb, &state);
+    size_t length = build_frame(frame, 0x0001, "hello");
+    stone_hmi_parser_feed(&parser, frame, 5);
+    if (state.frames != 0) {
+        ok = false;
+    }
+    stone_hmi_parser_feed(&parser, frame + 5, length - 5);
+    if (state.frames != 1 || state.cmd != 0x0001 ||
+        strcmp(state.data, "hello") != 0) {
+        ok = false;
+    }
+
+    state = {};
+    stone_hmi_parser_init(&parser, test_frame_cb, &state);
+    uint8_t two[512];
+    const size_t first = build_frame(two, 0x0002, "a");
+    const size_t second = build_frame(two + first, 0x0003, "b");
+    stone_hmi_parser_feed(&parser, two, first + second);
+    if (state.frames != 2 || state.cmd != 0x0003) {
+        ok = false;
+    }
+
+    state = {};
+    stone_hmi_parser_init(&parser, test_frame_cb, &state);
+    length = build_frame(frame, 0x0004, "crc");
+    frame[length - 1] ^= 0xFF;
+    stone_hmi_parser_feed(&parser, frame, length);
+    if (state.frames != 0) {
+        ok = false;
+    }
+    length = build_frame(frame, 0x0005, "ok");
+    stone_hmi_parser_feed(&parser, frame, length);
+    if (state.frames != 1 || state.cmd != 0x0005) {
+        ok = false;
+    }
+
+    state = {};
+    stone_hmi_parser_init(&parser, test_frame_cb, &state);
+    const uint8_t oversized[7] = {'S', 'T', '<', 0x00, 0x06, 0x01, 0x01};
+    stone_hmi_parser_feed(&parser, oversized, sizeof(oversized));
+    length = build_frame(frame, 0x0006, "after");
+    stone_hmi_parser_feed(&parser, frame, length);
+    if (state.frames != 1 || state.cmd != 0x0006) {
+        ok = false;
+    }
+
+    state = {};
+    stone_hmi_parser_init(&parser, test_frame_cb, &state);
+    uint8_t garbage[512] = {'x', 'y', 'z'};
+    length = build_frame(garbage + 3, 0x0007, "noise");
+    stone_hmi_parser_feed(&parser, garbage, length + 3);
+    if (state.frames != 1 || state.cmd != 0x0007) {
+        ok = false;
+    }
+
+    ESP_LOGI(TAG, "parser self-test: %s", ok ? "PASS" : "FAIL");
+    return ok;
+}
+
+static void on_stone_frame(const stone_hmi_frame_t *frame, void *user) {
+    (void)user;
+    ESP_LOGI(TAG, "STONE RX cmd=0x%04x len=%u data=%.*s", frame->cmd,
+             (unsigned)frame->len, (int)frame->len,
+             (const char *)frame->data);
+}
 
 extern "C" void app_main(void) {
     esp_chip_info_t chip_info;
@@ -44,10 +156,28 @@ extern "C" void app_main(void) {
     gpio_set_level(GPIO_NUM_26, 0);
     gpio_set_level(GPIO_NUM_27, 0);
 
-    ESP_LOGI(TAG, "Fase 0 lista: IDF 6.1 + ESP32 estándar");
+    stone_parser_self_test();
+
+    ESP_ERROR_CHECK(stone_hmi_init(UART_NUM_2, 14, 5, 115200,
+                                   on_stone_frame, NULL));
+    ESP_LOGI(TAG, "Fase 1: STONE V2.1 en UART2 (TX=14, RX=5)");
+
+    int counter = 0;
 
     while (true) {
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        ESP_LOGI(TAG, "heartbeat");
+        const esp_err_t hello = stone_hmi_sys_hello();
+        if (hello != ESP_OK) {
+            ESP_LOGW(TAG, "sys_hello falló: %s", esp_err_to_name(hello));
+        }
+
+        char text[64];
+        snprintf(text, sizeof(text), "IDF 6.1 %d", counter++);
+        const esp_err_t set_text = stone_hmi_set_text("label", "lbDebug", text);
+        if (set_text != ESP_OK) {
+            ESP_LOGW(TAG, "set_text falló: %s", esp_err_to_name(set_text));
+        }
+
+        ESP_LOGI(TAG, "heartbeat %d", counter);
+        vTaskDelay(pdMS_TO_TICKS(5000));
     }
 }
