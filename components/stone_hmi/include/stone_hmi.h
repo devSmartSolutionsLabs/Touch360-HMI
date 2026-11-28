@@ -69,6 +69,47 @@ esp_err_t stone_hmi_set_text(const char *widget_type,
 
 esp_err_t stone_hmi_open_win(const char *window);
 
+esp_err_t stone_hmi_build_set_text(char *out,
+                                   size_t out_size,
+                                   const char *widget_type,
+                                   const char *widget,
+                                   const char *text);
+
+esp_err_t stone_hmi_build_set_text_array(char *out,
+                                         size_t out_size,
+                                         const char *widget_type,
+                                         const char *widget,
+                                         const char *const *texts,
+                                         size_t count);
+
+esp_err_t stone_hmi_build_set_value_int(char *out,
+                                        size_t out_size,
+                                        const char *widget_type,
+                                        const char *widget,
+                                        int value);
+
+esp_err_t stone_hmi_build_set_value_int_array(char *out,
+                                              size_t out_size,
+                                              const char *widget_type,
+                                              const char *widget,
+                                              const int *values,
+                                              size_t count);
+
+esp_err_t stone_hmi_build_set_visible(char *out,
+                                      size_t out_size,
+                                      const char *widget,
+                                      bool visible);
+
+esp_err_t stone_hmi_build_set_color(char *out,
+                                    size_t out_size,
+                                    const char *widget,
+                                    const char *color_object,
+                                    uint32_t color);
+
+esp_err_t stone_hmi_build_open_win(char *out,
+                                   size_t out_size,
+                                   const char *window);
+
 #ifdef __cplusplus
 }
 #endif

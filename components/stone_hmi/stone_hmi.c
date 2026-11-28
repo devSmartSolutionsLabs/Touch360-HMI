@@ -100,7 +100,7 @@ esp_err_t stone_hmi_send_json(const char *json) {
     tx[json_len + 4] = 'E';
     tx[json_len + 5] = 'T';
 
-    ESP_LOGI(TAG, "TX %s", json);
+    ESP_LOGD(TAG, "TX %s", json);
     const int written = uart_write_bytes(s_port, tx, total);
     free(tx);
 

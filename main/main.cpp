@@ -12,8 +12,12 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "control.h"
+#include "display.h"
 #include "motor.h"
+#include "nvs_flash.h"
 #include "stone_hmi.h"
+#include "watcher.h"
 
 #ifndef CONFIG_TOUCH360_HMI_UART_TX
 #define CONFIG_TOUCH360_HMI_UART_TX 14
@@ -127,26 +131,7 @@ static bool stone_parser_self_test(void) {
     return ok;
 }
 
-static bool starts_with(const stone_hmi_frame_t *frame, const char *text) {
-    const size_t length = strlen(text);
-    return frame->len >= length &&
-           strncmp((const char *)frame->data, text, length) == 0;
-}
 
-static void on_stone_frame(const stone_hmi_frame_t *frame, void *user) {
-    (void)user;
-    ESP_LOGI(TAG, "STONE RX cmd=0x%04x len=%u data=%.*s", frame->cmd,
-             (unsigned)frame->len, (int)frame->len,
-             (const char *)frame->data);
-
-    if (frame->cmd == 0x1001 || frame->cmd == 0x1002) {
-        if (starts_with(frame, "btn_start")) {
-            motor_toggle();
-        } else if (starts_with(frame, "btn_stop")) {
-            motor_halt();
-        }
-    }
-}
 
 extern "C" void app_main(void) {
     esp_chip_info_t chip_info;
@@ -182,8 +167,18 @@ extern "C" void app_main(void) {
 
     stone_parser_self_test();
 
+    esp_err_t nvs_error = nvs_flash_init();
+    if (nvs_error == ESP_ERR_NVS_NO_FREE_PAGES ||
+        nvs_error == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        nvs_error = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(nvs_error);
+
+    ESP_ERROR_CHECK(control_init());
+
     ESP_ERROR_CHECK(stone_hmi_init(UART_NUM_2, HMI_UART_TX, HMI_UART_RX,
-                                   115200, on_stone_frame, NULL));
+                                   115200, display_handle_frame, NULL));
     ESP_LOGI(TAG, "STONE V2.1 en UART2 (TX=%d, RX=%d)", HMI_UART_TX,
              HMI_UART_RX);
 
@@ -191,38 +186,24 @@ extern "C" void app_main(void) {
     if (motor_error != ESP_OK) {
         ESP_LOGE(TAG, "motor_init: %s", esp_err_to_name(motor_error));
     } else {
-        ESP_LOGI(TAG, "Fase 2: I2C y motor listos");
+        motor_set_max_velocity(control_get_max_velocity());
+        motor_set_max_spins(control_get_roll_spins(0));
+        ESP_LOGI(TAG, "Fase 2/3: motor, NVS y control listos");
     }
 
-    int counter = 0;
+    ESP_ERROR_CHECK(display_init());
+    ESP_ERROR_CHECK(watcher_init());
+
+    stone_hmi_sys_hello();
 
     while (true) {
         ESP_LOGI(TAG,
                  "status=%d velocity=%d spins=%" PRIu32 "/%" PRIu32
-                 " paperUp=%d paperDown=%d",
+                 " paperUp=%d paperDown=%d view=%d",
                  (int)motor_get_status(), motor_get_velocity(),
                  motor_get_spins(), motor_get_max_spins(),
-                 (int)motor_get_paper_up(), (int)motor_get_paper_down());
-
-        if ((counter % 5) == 0) {
-            const esp_err_t hello = stone_hmi_sys_hello();
-            if (hello != ESP_OK) {
-                ESP_LOGW(TAG, "sys_hello falló: %s", esp_err_to_name(hello));
-            }
-
-            char text[96];
-            snprintf(text, sizeof(text), "IDF 6.1 st=%d v=%d s=%" PRIu32,
-                     (int)motor_get_status(), motor_get_velocity(),
-                     motor_get_spins());
-            const esp_err_t set_text =
-                stone_hmi_set_text("label", "lbDebug", text);
-            if (set_text != ESP_OK) {
-                ESP_LOGW(TAG, "set_text falló: %s",
-                         esp_err_to_name(set_text));
-            }
-        }
-
-        ++counter;
-        vTaskDelay(pdMS_TO_TICKS(1000));
+                 (int)motor_get_paper_up(), (int)motor_get_paper_down(),
+                 (int)control_get_view());
+        vTaskDelay(pdMS_TO_TICKS(5000));
     }
 }

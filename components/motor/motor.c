@@ -20,6 +20,7 @@
 #define MOTOR_TEST_VELOCITY 100
 #define MOTOR_TICK_MS 10
 #define MOTOR_TEST_DEBOUNCE_TICKS 100
+#define PAPER_DEBOUNCE_TICKS 3
 
 #define PCF_PIN_MOTOR 0
 #define PCF_PIN_ELECTROVALVE 2
@@ -51,6 +52,8 @@ typedef struct {
     bool last_spin;
     bool first_input;
     int test_ticks;
+    int paper_up_ticks;
+    int paper_down_ticks;
     QueueHandle_t queue;
 } motor_state_t;
 
@@ -130,12 +133,23 @@ static void update_inputs(uint8_t raw) {
         (raw & (1U << PCF_PIN_PAPER_DOWN)) ? COMMODITY_CUT : COMMODITY_PRESENT;
 
     if (paper_up != s_motor.paper_up) {
-        s_motor.paper_up = paper_up;
-        ESP_LOGI(TAG, "paper up %s", commodity_name(paper_up));
+        if (++s_motor.paper_up_ticks >= PAPER_DEBOUNCE_TICKS) {
+            s_motor.paper_up = paper_up;
+            s_motor.paper_up_ticks = 0;
+            ESP_LOGI(TAG, "paper up %s", commodity_name(paper_up));
+        }
+    } else {
+        s_motor.paper_up_ticks = 0;
     }
+
     if (paper_down != s_motor.paper_down) {
-        s_motor.paper_down = paper_down;
-        ESP_LOGI(TAG, "paper down %s", commodity_name(paper_down));
+        if (++s_motor.paper_down_ticks >= PAPER_DEBOUNCE_TICKS) {
+            s_motor.paper_down = paper_down;
+            s_motor.paper_down_ticks = 0;
+            ESP_LOGI(TAG, "paper down %s", commodity_name(paper_down));
+        }
+    } else {
+        s_motor.paper_down_ticks = 0;
     }
 
     const bool test_active = (raw & (1U << PCF_PIN_TEST)) == 0;
