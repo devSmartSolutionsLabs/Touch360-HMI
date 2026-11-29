@@ -4,6 +4,7 @@
 #include <Adafruit_PWMServoDriver.h>
 
 #include "Stone_HMI_Define.h"
+#include "log_store.hpp"
 
 Motor * Motor::motor = nullptr;
 
@@ -87,14 +88,18 @@ void Motor::startMachine() {
 	}
 	if(this->maxSpinsQuantity == 0) {
 		Serial.print("No spins configured\n");
+		log_event("START_REJECTED no_spins");
 		return;
 	}
 	if(this->paperUpStatus != Commodity::PRESENT ||
 	   this->paperDownStatus != Commodity::PRESENT) {
 		Serial.print("Missing commodities\n");
+		log_event("START_REJECTED paper");
 		return;
 	}
 	this->enterRunning(false);
+	log_event("START spins=%u vel=%d", this->maxSpinsQuantity,
+	          this->maxAngularVelocity);
 }
 
 void Motor::pause() {
@@ -104,6 +109,7 @@ void Motor::pause() {
 	this->state = MachineState::PAUSED;
 	this->angularVelocity = 0;
 	this->stopRamp();
+	log_event("PAUSE spins=%u", this->currentSpinsQuantity);
 }
 
 void Motor::resume() {
@@ -113,9 +119,11 @@ void Motor::resume() {
 	if(this->paperUpStatus != Commodity::PRESENT ||
 	   this->paperDownStatus != Commodity::PRESENT) {
 		Serial.print("Missing commodities\n");
+		log_event("RESUME_REJECTED paper");
 		return;
 	}
 	this->enterRunning(false);
+	log_event("RESUME spins=%u", this->currentSpinsQuantity);
 }
 
 void Motor::restart() {
@@ -128,12 +136,14 @@ void Motor::restart() {
 		return;
 	}
 	this->enterRunning(true);
+	log_event("RESTART spins=%u", this->currentSpinsQuantity);
 }
 
 void Motor::stopByOperator() {
 	if(this->state == MachineState::RUNNING ||
 	   this->state == MachineState::PAUSED) {
 		this->goStopped(StopReason::OPERATOR);
+		log_event("STOP spins=%u", this->spinsAtStop);
 	}
 }
 
@@ -145,6 +155,7 @@ void Motor::acknowledge() {
 	this->spinsAtStop = 0;
 	this->stopReason = StopReason::NONE;
 	this->state = MachineState::IDLE;
+	log_event("ACK->IDLE");
 }
 
 void Motor::paperCut(bool upper) {
@@ -152,6 +163,8 @@ void Motor::paperCut(bool upper) {
 	   this->state == MachineState::PAUSED) {
 		this->goStopped(upper ? StopReason::PAPER_UP
 		                      : StopReason::PAPER_DOWN);
+		log_event("PAPER_CUT %s spins=%u", upper ? "up" : "down",
+		          this->spinsAtStop);
 	}
 }
 
@@ -161,6 +174,7 @@ void Motor::enterTest() {
 	}
 	this->state = MachineState::TEST;
 	this->angularVelocity = 100;
+	log_event("TEST_ON");
 }
 
 void Motor::exitTest() {
@@ -169,6 +183,7 @@ void Motor::exitTest() {
 	}
 	this->state = MachineState::IDLE;
 	this->angularVelocity = 0;
+	log_event("TEST_OFF");
 }
 
 /* ------------------------------------------------------------------ */
@@ -367,6 +382,8 @@ void Motor::run(void* data) {
 				this->stopRamp();
 				this->spinsAtStop = this->currentSpinsQuantity;
 				this->state = MachineState::COMPLETED;
+				log_event("COMPLETED spins=%u",
+				          this->currentSpinsQuantity);
 			}
 		}
 

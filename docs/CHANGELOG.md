@@ -1,5 +1,15 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Fase 6: logs críticos en flash interna
+
+- `storage` (384 KB) montada con FATFS + wear levelling en `/storage`.
+- Log crítico `/storage/crit.log` con rotación a `crit.old` al superar 128 KB.
+- Eventos registrados: BOOT, START, START_REJECTED, PAUSE, RESUME, STOP,
+  PAPER_CUT, COMPLETED, ACK->IDLE, TEST_ON/OFF, RESTART.
+- Timestamp con hora real si está disponible; si no, uptime.
+- Página `/logs` para ver el log desde el navegador.
+- Binario: ~1,14 MB (35 % libre del slot OTA).
+
 ## 2026-11-29 — Fase 5: IP en el label de estado
 
 - `lbDebug` (Home) muestra el estado del motor y la IP:

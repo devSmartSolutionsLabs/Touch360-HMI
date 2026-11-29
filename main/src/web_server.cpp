@@ -17,6 +17,7 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "log_store.hpp"
 #include "network.hpp"
 #include "nvs.h"
 
@@ -271,7 +272,9 @@ static const char *INDEX_HTML =
     "<button onclick='checkOta()'>Buscar actualizaci&oacute;n</button>"
     "<button id='install' onclick='installOta()' disabled>Instalar</button>"
     "<pre id='ota'>...</pre></section>"
-    "<section><h2>Estado</h2><pre id='status'>...</pre></section>"
+    "<section><h2>Estado</h2><pre id='status'>...</pre>"
+    "<button onclick=\"window.open('/logs')\">Ver logs cr&iacute;ticos</button>"
+    "</section>"
     "<script>"
     "function show(id,t){document.getElementById(id).textContent=t;}"
     "async function refresh(){try{const r=await fetch('/status');const j=await r.json();"
@@ -387,6 +390,21 @@ static esp_err_t reset_handler(httpd_req_t *request) {
     vTaskDelay(pdMS_TO_TICKS(500));
     esp_restart();
     return ESP_OK;
+}
+
+static esp_err_t logs_handler(httpd_req_t *request) {
+    const size_t max_length = 8192;
+    char *buffer = (char *)malloc(max_length + 1);
+    if (buffer == nullptr) {
+        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR,
+                                   "Sin memoria");
+    }
+    const size_t length = log_store_read(buffer, max_length);
+    buffer[length] = '\0';
+    httpd_resp_set_type(request, "text/plain");
+    const esp_err_t error = httpd_resp_send(request, buffer, length);
+    free(buffer);
+    return error;
 }
 
 static esp_err_t repo_handler(httpd_req_t *request) {
@@ -533,6 +551,7 @@ esp_err_t web_server_start(void) {
     const httpd_uri_t check_uri = {"/check", HTTP_GET, check_handler, nullptr};
     const httpd_uri_t update_uri = {"/update", HTTP_POST, update_handler,
                                     nullptr};
+    const httpd_uri_t logs_uri = {"/logs", HTTP_GET, logs_handler, nullptr};
 
     httpd_register_uri_handler(server, &index_uri);
     httpd_register_uri_handler(server, &status_uri);
@@ -542,6 +561,7 @@ esp_err_t web_server_start(void) {
     httpd_register_uri_handler(server, &repo_uri);
     httpd_register_uri_handler(server, &check_uri);
     httpd_register_uri_handler(server, &update_uri);
+    httpd_register_uri_handler(server, &logs_uri);
 
     ESP_LOGI(TAG, "Servidor web iniciado en el puerto 80");
     return ESP_OK;
