@@ -27,8 +27,8 @@ class Motor : public Thread {
 		Motor();
 		Motor(const char * name);
 
-		Commodity paperUpStatus;
-		Commodity paperDownStatus;
+		volatile Commodity paperUpStatus;
+		volatile Commodity paperDownStatus;
 
 		volatile int maxAngularVelocity;
 		volatile int angularVelocity;

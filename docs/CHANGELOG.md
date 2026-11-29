@@ -1,5 +1,14 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Iconos de papel inmediatos
+
+- El Watcher actualiza `imgPaperUpV/X` e `imgPaperDownV/X` cada 200 ms
+  cuando cambia el estado, igual que el contador de vueltas.
+- Ya no hace falta cambiar de página para ver el cambio.
+- Se reenvía también en el refresco completo (cada 5 s).
+- `paperUpStatus`/`paperDownStatus` ahora son `volatile` (escritas por la
+  tarea del motor, leídas por el Watcher).
+
 ## 2026-11-29 — Lógica de sensores de papel para campo
 
 - Se revierte la inversión temporal: ahora **LOW = papel presente**,

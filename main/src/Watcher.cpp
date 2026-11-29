@@ -41,6 +41,8 @@ void Watcher::run(void *data) {
     String lastStopText;
     String lastSpinsText;
     String lastNames;
+    int lastPaperUp = -1;
+    int lastPaperDown = -1;
     int lastPercent = -1;
     uint64_t lastColor = 0;
     int lastImgStop = -1;
@@ -202,6 +204,22 @@ void Watcher::run(void *data) {
         if (!initialized || lastSpinsText != spinsText) {
             Stone_HMI_Set_Text("label", "lblSpinsCurrent", spinsText.c_str());
             lastSpinsText = spinsText;
+        }
+
+        /* Sensores de papel: mismo criterio que las vueltas (≤200 ms). */
+        const bool paperUpCut =
+            motor->getPaperUpStatus() == Commodity::CUT;
+        if (!initialized || (int)paperUpCut != lastPaperUp) {
+            hmi_set_image_visible("imgPaperUpV", !paperUpCut);
+            hmi_set_image_visible("imgPaperUpX", paperUpCut);
+            lastPaperUp = paperUpCut;
+        }
+        const bool paperDownCut =
+            motor->getPaperDownStatus() == Commodity::CUT;
+        if (!initialized || (int)paperDownCut != lastPaperDown) {
+            hmi_set_image_visible("imgPaperDownV", !paperDownCut);
+            hmi_set_image_visible("imgPaperDownX", paperDownCut);
+            lastPaperDown = paperDownCut;
         }
 
         /* Barra: porcentaje de vueltas actuales sobre el objetivo. */
