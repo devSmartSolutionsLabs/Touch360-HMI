@@ -1,5 +1,16 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Etiquetas de los radios con nombres de NVS
+
+- En Home, `lblSelected1_3` muestra los nombres de los rollos guardados en
+  `rollN/name` (array de 3 textos).
+- Se envía al entrar a Home, en el refresco completo (arranque de HMI) y
+  cuando cambian los nombres.
+- Nuevo manejo de `0x1070` (texto editado): al cambiar `edtPaper1/2/3` se
+  guarda el nombre en NVS, se actualizan las etiquetas de Home y se refresca
+  la interfaz.
+- Los nombres también se reenvían en Configuración (`edtPaper1_3`).
+
 ## 2026-11-29 — Configuración (spinners, slider y nombres) desde NVS
 
 - El ESP32 envía a la HMI los valores de configuración guardados en NVS:

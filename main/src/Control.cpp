@@ -149,6 +149,43 @@ static void sendConfigValues(Control *control) {
 	s_config_sent = true;
 }
 
+/* Nombre editado (0x1070): nombre del widget + texto. */
+static bool handleEditName(Control *control) {
+	static const char *edits[] = {"edtPaper1", "edtPaper2", "edtPaper3"};
+
+	for (unsigned int index = 0; index < 3; ++index) {
+		const size_t name_length = strlen(edits[index]);
+		if (hmi_msg.len <= name_length) {
+			continue;
+		}
+		if (memcmp(hmi_msg.data, edits[index], name_length) != 0) {
+			continue;
+		}
+
+		size_t text_length = hmi_msg.len - name_length;
+		if (text_length >= 64) {
+			text_length = 63;
+		}
+		char text[64];
+		memcpy(text, hmi_msg.data + name_length, text_length);
+		text[text_length] = '\0';
+		while (text_length > 0 &&
+		       ((unsigned char)text[text_length - 1] < 0x20 ||
+		        (unsigned char)text[text_length - 1] == 0x7f)) {
+			text[--text_length] = '\0';
+		}
+		if (text_length == 0) {
+			return true;
+		}
+
+		control->setRollName(index, text);
+		++s_ui_generation;
+		Serial.printf("Edit roll %u name='%s'\n", index + 1, text);
+		return true;
+	}
+	return false;
+}
+
 /* Spinners de configuración (0x1081): nombre + valor de 4 bytes. Cada dígito
    se guarda en el rollo correspondiente (NVS) y actualiza el total. */
 static bool handleSpinner(Control *control) {
@@ -347,6 +384,10 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 					Serial.printf("Slider: velocity=%d\n", velocity);
 				}
 			}
+			return;
+
+		case HMI_CMD_ACK_EDIT_GET_TEXT: // 0x1070: texto editado
+			handleEditName(this);
 			return;
 
 		case HMI_CMD_ACK_TEXT_SELECTOR_GET_VALUE: // 0x1081: spinner

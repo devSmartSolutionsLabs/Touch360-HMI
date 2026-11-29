@@ -39,6 +39,7 @@ void Watcher::run(void *data) {
     String lastStartText;
     String lastStopText;
     String lastSpinsText;
+    String lastNames;
     int lastPercent = -1;
     uint64_t lastColor = 0;
     int lastImgStop = -1;
@@ -121,6 +122,24 @@ void Watcher::run(void *data) {
         if (!initialized || debug != lastDebug) {
             Stone_HMI_Set_Text("label", "lbDebug", debug.c_str());
             lastDebug = debug;
+        }
+
+        /* Etiquetas de los radio buttons: nombres de rollo desde NVS. */
+        {
+            String names[CONTROL_ROLL_COUNT];
+            const char *namePointers[CONTROL_ROLL_COUNT];
+            String combined;
+            for (unsigned int index = 0; index < CONTROL_ROLL_COUNT;
+                 ++index) {
+                names[index] = this->control->getRollName(index);
+                namePointers[index] = names[index].c_str();
+                combined = combined + names[index] + "|";
+            }
+            if (!initialized || combined != lastNames) {
+                Stone_HMI_Set_Text_Ex("label", "lblSelected1_3",
+                                      namePointers, CONTROL_ROLL_COUNT);
+                lastNames = combined;
+            }
         }
 
         const char *startText = startTextFor(state);
