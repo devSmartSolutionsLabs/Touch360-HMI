@@ -1,5 +1,13 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Documentación de hardware
+
+- Documentado que el firmware funciona en la placa **KC868-A4S** (Kincony,
+  ESP32, 4 MB flash).
+- Nuevo `docs/HARDWARE.md` con pines, I²C, PCF8574, PCA9685, particiones y
+  red.
+- `README.md` y `AGENTS.md` actualizados con la placa compatible.
+
 ## 2026-11-29 — Visor de logs en la web
 
 - `/logs` muestra los eventos críticos en una tabla ordenada (más reciente
