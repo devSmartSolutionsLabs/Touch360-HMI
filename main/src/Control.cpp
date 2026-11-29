@@ -56,6 +56,15 @@ static int s_lastPaperState = -2;
 static volatile bool s_view_known = false;
 static unsigned int s_selectedRoll = 0;
 
+static uint32_t read_be_u32(const uint8_t *data);
+
+static float read_be_float(const uint8_t *data) {
+	const uint32_t bits = read_be_u32(data);
+	float value;
+	memcpy(&value, &bits, sizeof(value));
+	return value;
+}
+
 static uint32_t read_be_u32(const uint8_t *data) {
 	return ((uint32_t)data[0] << 24) | ((uint32_t)data[1] << 16) |
 	       ((uint32_t)data[2] << 8) | (uint32_t)data[3];
@@ -86,19 +95,18 @@ static void updateViewFromPayload(Control *control) {	if (payload_is("home_page"
 	Serial.printf("View: %s\n", (const char *)hmi_msg.data);
 }
 
-/* Radio button seleccionado: muestra las vueltas guardadas del rollo. */
+/* Radio button seleccionado: muestra las vueltas guardadas del rollo.
+   Se permite cambiar de rollo en marcha o pausa sin reiniciar la cuenta. */
 static void selectRoll(Control *control, unsigned int index) {
 	const unsigned int spins = control->getRollQuantity(index);
 
 	Motor *motor = Motor::getInstance();
 	motor->setMaxSpinsQuantity(spins);
-	motor->resetCurrentSpinsQuantity();
 	s_selectedRoll = index;
 
 	char text[16];
 	snprintf(text, sizeof(text), "%u", spins);
 	Stone_HMI_Set_Text("label", "lblSpinsTotal", text);
-	Stone_HMI_Set_Text("label", "lblSpinsCurrent", "0");
 
 	Serial.printf("Radio %u: spins=%u\n", index + 1, spins);
 }
@@ -225,6 +233,22 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 			return;
 		}
 
+		case HMI_CMD_ACK_SLIDER_VALUE_CHANGING: // 0x1040
+		case HMI_CMD_ACK_SLIDER_VALUE_CHANGED: // 0x1041
+			if(hmi_msg.len >= 11 &&
+			   memcmp(hmi_msg.data, "slider1", 7) == 0) {
+				const float value = read_be_float(hmi_msg.data + 7);
+				if(value >= 0.0f) {
+					int velocity = (int)(value + 0.5f);
+					Motor::getInstance()->setMaxAngularVelocity(velocity);
+					if(hmi_msg.cmd == HMI_CMD_ACK_SLIDER_VALUE_CHANGED) {
+						this->saveMaxVelocity(velocity);
+					}
+					Serial.printf("Slider: velocity=%d\n", velocity);
+				}
+			}
+			return;
+
 		case HMI_CMD_ACK_TEXT_SELECTOR_GET_VALUE: // 0x1081: spinner
 			handleSpinner(this);
 			return;
@@ -253,16 +277,32 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 			else if (strncmp("btnLogo",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
 				Stone_HMI_Open_Win("sslPage");
 			}
-			/* Botones de marcha/parada con el API oficial de Stone. */
+			/* Botón START: acción según el estado de máquina. */
 			else if (strncmp("btnStart",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
-				Motor::getInstance()->toggleStatus();
+				Motor *motor = Motor::getInstance();
+				switch(motor->getState()) {
+					case MachineState::IDLE:
+						motor->start();
+						break;
+					case MachineState::RUNNING:
+						motor->pause();
+						break;
+					case MachineState::PAUSED:
+						motor->resume();
+						break;
+					case MachineState::STOPPED:
+						motor->acknowledge();
+						break;
+					case MachineState::COMPLETED:
+						motor->restart();
+						break;
+					case MachineState::TEST:
+						break;
+				}
 			}
+			/* Botón STOP: siempre detiene, nunca resetea. */
 			else if (strncmp("btnStop",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
-				Motor::getInstance()->halt();
-				Motor::getInstance()->resetCurrentSpinsQuantity();
-				Stone_HMI_Set_Text("label", "lblSpinsCurrent", "0");
-				Stone_HMI_Set_Text("button", "btnStart", "Iniciar");
-				hmi_set_image_visible("imgStop", true);
+				Motor::getInstance()->stopByOperator();
 			}
 
 			/* La HMI está despierta durante el toque: aprovechamos para

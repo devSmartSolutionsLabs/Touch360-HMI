@@ -2,33 +2,42 @@
 #define STATUS_INC
 
 /**
- * Status of the motor.
+ * Estado de máquina (único). El motivo de parada va aparte.
  */
-enum Status {
-	OFF = 0,
-	TEST = 1,
-	RUNNING = 2,
-	RUNNING_WITH_BREAK = 3,
-	PAUSED = 4,
-	PAUSED_BY_ERROR = 5,
-	HALTED = 6,
-	FINISHED = 7,
-
-	// Only for logs
-	ON =  100,
-	RUNNING_AFTER_PAUSED = 101
+enum class MachineState {
+	IDLE = 0,     // lista, vueltas = 0
+	RUNNING,      // produciendo
+	PAUSED,       // pausa del operario (conserva vueltas)
+	STOPPED,      // parada por Stop o por corte de papel
+	COMPLETED,    // ciclo terminado
+	TEST          // mantenimiento (solo desde IDLE)
 };
 
-#define TEXT_STATUS_OFF "Apagado"
-#define TEXT_STATUS_TEST "Test"
-#define TEXT_STATUS_RUNNING "Iniciado"
-#define TEXT_STATUS_RUNNING_WITH_BREAK "Frenando"
-#define TEXT_STATUS_PAUSED "Pausado"
-#define TEXT_STATUS_PAUSED_BY_ERROR "Pausado por error"
-#define TEXT_STATUS_HALTED "Detenido por emergencia"
-#define TEXT_STATUS_FINISHED "Acabado bien"
+/**
+ * Motivo de la parada en STOPPED.
+ */
+enum class StopReason {
+	NONE = 0,
+	OPERATOR,
+	PAPER_UP,
+	PAPER_DOWN,
+	OTHER
+};
 
-#define TEXT_STATUS_ON "Conectado"
-#define TEXT_STATUS_RUNNING_AFTER_PAUSED "Reanudado"
+/**
+ * Fase interna dentro de RUNNING.
+ */
+enum class RunPhase {
+	ACCELERATING = 0,
+	STEADY,
+	DECELERATING
+};
+
+#define TEXT_STATUS_IDLE "off"
+#define TEXT_STATUS_RUNNING "running"
+#define TEXT_STATUS_PAUSED "paused"
+#define TEXT_STATUS_STOPPED "stopped"
+#define TEXT_STATUS_COMPLETED "finished"
+#define TEXT_STATUS_TEST "testing"
 
 #endif

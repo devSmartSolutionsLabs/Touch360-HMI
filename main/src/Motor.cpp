@@ -4,7 +4,6 @@
 #include <Adafruit_PWMServoDriver.h>
 
 #include "Stone_HMI_Define.h"
-#include "hmi_helpers.hpp"
 
 Motor * Motor::motor = nullptr;
 
@@ -19,13 +18,160 @@ Motor * Motor::getInstance() {
 Motor::Motor() : Thread("mtr", 1) {
 }
 
-Motor::Motor(const char * name) : Thread(name), maxSpinsQuantity(0), currentSpinsQuantity(0), angularVelocity(0), paperDownStatus(Commodity::MISSING), paperUpStatus(Commodity::MISSING), status(Status::OFF) {
+Motor::Motor(const char * name)
+	: Thread(name),
+	  paperUpStatus(Commodity::MISSING),
+	  paperDownStatus(Commodity::MISSING),
+	  maxAngularVelocity(0),
+	  angularVelocity(0),
+	  maxSpinsQuantity(0),
+	  currentSpinsQuantity(0),
+	  state(MachineState::IDLE),
+	  stopReason(StopReason::NONE),
+	  phase(RunPhase::STEADY),
+	  spinsAtStop(0) {
 	this->maxAngularVelocity = this->control->getMaxVelocity();
 
 	// This motor will run forever
 	this->start();
 }
 
+/* ------------------------------------------------------------------ */
+/* Acciones de la máquina de estados                                   */
+/* ------------------------------------------------------------------ */
+void Motor::startRamp() {
+	if(this->secondHandTimer == nullptr) {
+		const esp_timer_create_args_t args = {
+			.callback = &interruptMotorSecondHand,
+			.arg = NULL,
+			.dispatch_method = ESP_TIMER_TASK,
+			.name = "motor_ramp"
+		};
+		esp_timer_create(&args, &this->secondHandTimer);
+	}
+	esp_timer_stop(this->secondHandTimer);
+	esp_timer_start_periodic(this->secondHandTimer, 1000000 / 100);
+}
+
+void Motor::stopRamp() {
+	if(this->secondHandTimer != nullptr) {
+		esp_timer_stop(this->secondHandTimer);
+	}
+}
+
+void Motor::enterRunning(bool resetSpins) {
+	if(resetSpins) {
+		this->currentSpinsQuantity = 0;
+	}
+	this->spinsAtStop = 0;
+	this->stopReason = StopReason::NONE;
+	this->state = MachineState::RUNNING;
+	this->phase = RunPhase::ACCELERATING;
+	this->angularVelocity = 0;
+	this->startRamp();
+}
+
+void Motor::goStopped(StopReason reason) {
+	this->spinsAtStop = this->currentSpinsQuantity;
+	this->stopReason = reason;
+	this->state = MachineState::STOPPED;
+	this->angularVelocity = 0;
+	this->stopRamp();
+}
+
+void Motor::start() {
+	if(this->state != MachineState::IDLE) {
+		return;
+	}
+	if(this->maxSpinsQuantity == 0) {
+		Serial.print("No spins configured\n");
+		return;
+	}
+	if(this->paperUpStatus != Commodity::PRESENT ||
+	   this->paperDownStatus != Commodity::PRESENT) {
+		Serial.print("Missing commodities\n");
+		return;
+	}
+	this->enterRunning(false);
+}
+
+void Motor::pause() {
+	if(this->state != MachineState::RUNNING) {
+		return;
+	}
+	this->state = MachineState::PAUSED;
+	this->angularVelocity = 0;
+	this->stopRamp();
+}
+
+void Motor::resume() {
+	if(this->state != MachineState::PAUSED) {
+		return;
+	}
+	if(this->paperUpStatus != Commodity::PRESENT ||
+	   this->paperDownStatus != Commodity::PRESENT) {
+		Serial.print("Missing commodities\n");
+		return;
+	}
+	this->enterRunning(false);
+}
+
+void Motor::restart() {
+	if(this->state != MachineState::COMPLETED) {
+		return;
+	}
+	if(this->maxSpinsQuantity == 0 ||
+	   this->paperUpStatus != Commodity::PRESENT ||
+	   this->paperDownStatus != Commodity::PRESENT) {
+		return;
+	}
+	this->enterRunning(true);
+}
+
+void Motor::stopByOperator() {
+	if(this->state == MachineState::RUNNING ||
+	   this->state == MachineState::PAUSED) {
+		this->goStopped(StopReason::OPERATOR);
+	}
+}
+
+void Motor::acknowledge() {
+	if(this->state != MachineState::STOPPED) {
+		return;
+	}
+	this->currentSpinsQuantity = 0;
+	this->spinsAtStop = 0;
+	this->stopReason = StopReason::NONE;
+	this->state = MachineState::IDLE;
+}
+
+void Motor::paperCut(bool upper) {
+	if(this->state == MachineState::RUNNING ||
+	   this->state == MachineState::PAUSED) {
+		this->goStopped(upper ? StopReason::PAPER_UP
+		                      : StopReason::PAPER_DOWN);
+	}
+}
+
+void Motor::enterTest() {
+	if(this->state != MachineState::IDLE) {
+		return;
+	}
+	this->state = MachineState::TEST;
+	this->angularVelocity = 100;
+}
+
+void Motor::exitTest() {
+	if(this->state != MachineState::TEST) {
+		return;
+	}
+	this->state = MachineState::IDLE;
+	this->angularVelocity = 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Datos                                                               */
+/* ------------------------------------------------------------------ */
 void Motor::setMaxSpinsQuantity(unsigned int maxSpinsQuantity) {
 	this->maxSpinsQuantity = maxSpinsQuantity;
 }
@@ -34,9 +180,7 @@ void Motor::resetCurrentSpinsQuantity() {
 	this->currentSpinsQuantity = 0;
 }
 
-int Motor::getAngularVelocity() const {
-	return this->angularVelocity;
-}
+int Motor::getAngularVelocity() const { return this->angularVelocity; }
 
 unsigned int Motor::getMaxSpinsQuantity() const {
 	return this->maxSpinsQuantity;
@@ -46,6 +190,8 @@ unsigned int Motor::getCurrentSpinsQuantity() const {
 	return this->currentSpinsQuantity;
 }
 
+unsigned int Motor::getSpinsAtStop() const { return this->spinsAtStop; }
+
 void Motor::incrementCurrentSpinsQuantity() {
 	if(this->currentSpinsQuantity < this->maxSpinsQuantity) {
 		++this->currentSpinsQuantity;
@@ -53,117 +199,50 @@ void Motor::incrementCurrentSpinsQuantity() {
 }
 
 int Motor::incrementAngularVelocity() {
-	if(this->angularVelocity > this->maxAngularVelocity) {
+	if(this->angularVelocity >= this->maxAngularVelocity) {
 		this->angularVelocity = this->maxAngularVelocity;
+		this->phase = RunPhase::STEADY;
 		return this->angularVelocity;
 	}
-
 	return ++this->angularVelocity;
 }
 
 int Motor::decrementAngularVelocity() {
 	if(this->angularVelocity < 1) {
+		this->angularVelocity = 0;
 		return 0;
 	}
-
 	return --this->angularVelocity;
 }
 
 void Motor::setMaxAngularVelocity(int maxAngularVelocity) {
-	if(angularVelocity > MAX_MOTOR_VELOCITY) {
-		this->angularVelocity = MAX_MOTOR_VELOCITY;
-		return;
+	if(maxAngularVelocity > MAX_MOTOR_VELOCITY) {
+		maxAngularVelocity = MAX_MOTOR_VELOCITY;
 	}
-
+	if(maxAngularVelocity < 0) {
+		maxAngularVelocity = 0;
+	}
 	this->maxAngularVelocity = maxAngularVelocity;
 }
 
-int Motor::getMaxAngularVelocity() const {
-	return this->maxAngularVelocity;
-}
+int Motor::getMaxAngularVelocity() const { return this->maxAngularVelocity; }
 
-void Motor::stop() {
-	this->status = Status::FINISHED;
-	this->angularVelocity = 0;
+MachineState Motor::getState() const { return this->state; }
 
-	if(this->secondHandTimer != nullptr) {
-		esp_timer_stop(this->secondHandTimer);
-		this->secondHandTimer = nullptr;
-	}
-}
+RunPhase Motor::getPhase() const { return this->phase; }
 
-void Motor::halt(Status status) {
-	// Only for log
-	if(this->status != Status::FINISHED) {
-		// You can register stock with number of spins
-	}
+StopReason Motor::getStopReason() const { return this->stopReason; }
 
-	this->status = status;
+Commodity Motor::getPaperUpStatus() const { return this->paperUpStatus; }
 
-	this->angularVelocity = 0;
+Commodity Motor::getPaperDownStatus() const { return this->paperDownStatus; }
 
-	if(this->status == Status::HALTED) {
-		this->currentSpinsQuantity = 0;
-
-		if(this->secondHandTimer != nullptr) {
-			esp_timer_stop(this->secondHandTimer);
-			this->secondHandTimer = nullptr;
-		}
-	}
-
-}
-
-void Motor::toggleStatus() {
-	if(this->status == Status::HALTED) {
-		this->currentSpinsQuantity = 0; // Always resseting when was emergency stop
-	}
-
-	if(this->status == Status::RUNNING || this->status == Status::RUNNING_WITH_BREAK) {
-		this->status = Status::PAUSED;
-		this->angularVelocity = 0; // by the way
-
-		return;
-	}
-
-	// Check commodities
-	if(this->paperUpStatus != Commodity::PRESENT || this->paperDownStatus != Commodity::PRESENT) {
-		Serial.print("Missing commodities\n");
-		return; // Do nothing
-	}
-
-	this->status = Status::RUNNING;
-
-	this->angularVelocity = 0;
-
-	if(this->secondHandTimer == nullptr) {
-		const esp_timer_create_args_t periodic_timer_args = {
-				.callback = &interruptMotorSecondHand,
-				.arg = NULL,
-				.dispatch_method = ESP_TIMER_TASK,
-				.name = "periodic_timer"
-		};
-		esp_timer_create(&periodic_timer_args, &this->secondHandTimer);
-		esp_timer_start_periodic(this->secondHandTimer, 1000000 / 100); // Each fraction of second
-	}
-}
-
-Status Motor::getStatus() const {
-	return this->status;
-}
-
-Commodity Motor::getPaperUpStatus() const {
-	return this->paperUpStatus;
-}
-
-Commodity Motor::getPaperDownStatus() const {
-	return this->paperDownStatus;
-}
-
+/* ------------------------------------------------------------------ */
+/* Bucle principal                                                     */
+/* ------------------------------------------------------------------ */
 void Motor::run(void* data) {
-	TickType_t xDelay = 1 / portTICK_PERIOD_MS; // Normal speed
-
-	TickType_t xDelayForPrinting = 200 / portTICK_PERIOD_MS; // Printing speed
-	TickType_t xMilestone = xTaskGetTickCount();
+	(void)data;
+	TickType_t xDelay = 1 / portTICK_PERIOD_MS;
 
 	Wire.begin(4, 16);
 
@@ -180,100 +259,44 @@ void Motor::run(void* data) {
 	motorControl.setOscillatorFrequency(27000000);
 	motorControl.setPWMFreq(1000);
 
-	Adafruit_PCF8574 remoteControl; // laser for papers and button inputs
+	Adafruit_PCF8574 remoteControl; // lasers for papers and button inputs
 
 	if(!remoteControl.begin(0x24, &Wire)) {
 		Serial.println("Couldn't find PCF8574 in 0x24");
-
-		//Show warnings
 	}
 	else {
-		// Setting
-		remoteControl.pinMode(PIN_SPIN, INPUT_PULLUP); // spin
-		remoteControl.pinMode(PIN_PAPER_DOWN, INPUT_PULLUP); // spin
-		remoteControl.pinMode(PIN_PAPER_UP, INPUT_PULLUP); // spin
-		remoteControl.pinMode(PIN_TEST , INPUT_PULLUP);
+		remoteControl.pinMode(PIN_SPIN, INPUT_PULLUP);
+		remoteControl.pinMode(PIN_PAPER_DOWN, INPUT_PULLUP);
+		remoteControl.pinMode(PIN_PAPER_UP, INPUT_PULLUP);
+		remoteControl.pinMode(PIN_TEST, INPUT_PULLUP);
 
-		remoteControl.pinMode(PIN_MOTOR, OUTPUT); // enable or disable this motor
-		remoteControl.pinMode(PIN_ELECTROVALVE, OUTPUT); // electrovalves for pistons
+		remoteControl.pinMode(PIN_MOTOR, OUTPUT);
+		remoteControl.pinMode(PIN_ELECTROVALVE, OUTPUT);
 
 		remoteControl.digitalWrite(PIN_MOTOR, HIGH);
 		remoteControl.digitalWrite(PIN_ELECTROVALVE, LOW);
 	}
 
-	int angularVelocity = 0; // For comparing and change it if is needed
-
-	bool previousMotorSpinRead = 0; //remoteControl.digitalRead(PIN_SPIN);
-	bool currentMotorSpinRead = previousMotorSpinRead;
-
-	Status previousMotorStatus = Status::OFF;
+	bool previousSpinRead = false;
+	bool previousTestActive = false;
+	bool previousMotorOn = false;
+	bool previousValveOn = false;
+	int lastPwm = -1;
 
 	while(1) {
 		vTaskDelay(xDelay);
 
-		// EMERGENCY TO AVOID GO OUT OF RANGE !
-		if(this->angularVelocity > MAX_MOTOR_VELOCITY) {
-			this->angularVelocity = MAX_MOTOR_VELOCITY;
-			angularVelocity = MAX_MOTOR_VELOCITY;
+		/* TEST: solo se permite desde IDLE y vuelve a IDLE. */
+		const bool testActive = !remoteControl.digitalRead(PIN_TEST);
+		if(testActive && !previousTestActive) {
+			this->enterTest();
 		}
-
-		if(!remoteControl.digitalRead(PIN_TEST) && this->status != Status::TEST){
-			this->status = Status::TEST;
-			this->angularVelocity = 100;
-			remoteControl.digitalWrite(PIN_MOTOR, LOW);
-			motorControl.setPin(7, angularVelocity);
-
+		else if(!testActive && previousTestActive) {
+			this->exitTest();
 		}
+		previousTestActive = testActive;
 
-		if(remoteControl.digitalRead(PIN_TEST) && this->status == Status::TEST){
-			this->status = Status::OFF;
-			this->angularVelocity = 0;
-			remoteControl.digitalWrite(PIN_MOTOR, HIGH);
-			motorControl.setPin(7, angularVelocity);
-		}
-
-		// Starting motor when was in another status
-		if(previousMotorStatus != Status::RUNNING && this->status == Status::RUNNING) {
-			previousMotorStatus == this->status;
-			remoteControl.digitalWrite(PIN_MOTOR, LOW);
-			remoteControl.digitalWrite(PIN_ELECTROVALVE, LOW);
-		}
-
-		if((this->status == Status::PAUSED || this->status == Status::HALTED) && (previousMotorStatus != Status::PAUSED || previousMotorStatus != Status::HALTED)) {
-			previousMotorStatus == this->status;
-			remoteControl.digitalWrite(PIN_MOTOR, HIGH);
-			remoteControl.digitalWrite(PIN_ELECTROVALVE, HIGH);
-			motorControl.setPin(7, 0);
-		}
-
-		currentMotorSpinRead = remoteControl.digitalRead(PIN_SPIN);
-
-		if(currentMotorSpinRead != previousMotorSpinRead) {
-			previousMotorSpinRead = currentMotorSpinRead;
-			if(currentMotorSpinRead){
-				Serial.print("step\t");
-				this->incrementCurrentSpinsQuantity();
-				Serial.println(this->currentSpinsQuantity);
-			}
-		}
-
-		if(angularVelocity != 0 && this->status == Status::HALTED) {
-			angularVelocity = 0;
-
-			motorControl.setPin(7, 0);
-			Serial.print("Halt&setPWM 0");
-		}
-
-		// Translate the local velocity to this motor
-		if(this->angularVelocity != angularVelocity) {
-			motorControl.setPin(7, this->angularVelocity);
-			angularVelocity = this->angularVelocity;
-			//~ Serial.print("angVel:");
-			//~ Serial.println(this->angularVelocity);
-		}
-
-		// Test up paper and change it
-		// NOTA: lógica invertida temporalmente (sin sensores conectados).
+		/* Sensores de papel (lógica invertida temporalmente, sin sensores). */
 		if(remoteControl.digitalRead(PIN_PAPER_UP)) {
 			if(this->paperUpStatus != Commodity::PRESENT) {
 				this->paperUpStatus = Commodity::PRESENT;
@@ -287,8 +310,6 @@ void Motor::run(void* data) {
 			}
 		}
 
-		// Test down paper and change it
-		// NOTA: lógica invertida temporalmente (sin sensores conectados).
 		if(remoteControl.digitalRead(PIN_PAPER_DOWN)) {
 			if(this->paperDownStatus != Commodity::PRESENT) {
 				this->paperDownStatus = Commodity::PRESENT;
@@ -302,35 +323,73 @@ void Motor::run(void* data) {
 			}
 		}
 
-		if((this->paperDownStatus == Commodity::CUT || this->paperUpStatus == Commodity::CUT) && (this->status == Status::RUNNING || this->status == Status::RUNNING_WITH_BREAK)) {
-			remoteControl.digitalWrite(PIN_MOTOR, HIGH);
-			this->halt(Status::PAUSED_BY_ERROR);
-			this->currentSpinsQuantity = 0; // Resetting because error
+		/* Corte de papel en marcha o pausa -> STOPPED con motivo. */
+		if((this->state == MachineState::RUNNING ||
+		    this->state == MachineState::PAUSED) &&
+		   (this->paperUpStatus == Commodity::CUT ||
+		    this->paperDownStatus == Commodity::CUT)) {
+			this->paperCut(this->paperUpStatus == Commodity::CUT);
 		}
 
-		// Only repaint when motor is working
-		if(this->status != Status::RUNNING && this->status != Status::RUNNING_WITH_BREAK) {
-			continue;
+		/* Conteo de vueltas (solo en RUNNING). */
+		const bool spinRead = remoteControl.digitalRead(PIN_SPIN);
+		if(spinRead && !previousSpinRead &&
+		   this->state == MachineState::RUNNING) {
+			this->incrementCurrentSpinsQuantity();
+		}
+		previousSpinRead = spinRead;
+
+		/* Desaceleración y fin de ciclo. */
+		if(this->state == MachineState::RUNNING) {
+			if(this->phase != RunPhase::DECELERATING &&
+			   this->maxSpinsQuantity > 0) {
+				unsigned int step = this->maxAngularVelocity / 55;
+				if(step == 0) {
+					step = 1;
+				}
+				unsigned int delta =
+					this->maxSpinsQuantity * step / 100;
+				if(delta > step) {
+					delta = step;
+				}
+				if(this->currentSpinsQuantity >
+				   (this->maxSpinsQuantity - delta)) {
+					this->phase = RunPhase::DECELERATING;
+					this->startRamp();
+				}
+			}
+
+			if(this->currentSpinsQuantity >= this->maxSpinsQuantity) {
+				this->angularVelocity = 0;
+				this->phase = RunPhase::STEADY;
+				this->stopRamp();
+				this->spinsAtStop = this->currentSpinsQuantity;
+				this->state = MachineState::COMPLETED;
+			}
 		}
 
-		int delta = this->maxSpinsQuantity * (this->maxAngularVelocity/55) / 100;
-		if(delta > (this->maxAngularVelocity/55)) delta = (this->maxAngularVelocity/55);
-		if((this->currentSpinsQuantity > (this->maxSpinsQuantity - delta )) && this->status == Status::RUNNING) {
-			this->status = Status::RUNNING_WITH_BREAK;
+		/* Actuadores (solo se escriben cuando cambian). */
+		const bool motorOn = (this->state == MachineState::RUNNING) ||
+		                     (this->state == MachineState::TEST);
+		const bool valveOn = motorOn;
+		if(motorOn != previousMotorOn) {
+			remoteControl.digitalWrite(PIN_MOTOR, motorOn ? LOW : HIGH);
+			previousMotorOn = motorOn;
+		}
+		if(valveOn != previousValveOn) {
+			remoteControl.digitalWrite(PIN_ELECTROVALVE,
+			                           valveOn ? LOW : HIGH);
+			previousValveOn = valveOn;
 		}
 
-		if(this->currentSpinsQuantity >= this->maxSpinsQuantity) {
-			remoteControl.digitalWrite(PIN_MOTOR, HIGH);
-			this->stop(); // Stopped gracefully
-			Stone_HMI_Set_Visible("imgStop", true);
-			Stone_HMI_Set_Color("barProgress", "fg_color", 4278255104ULL);
-			hmi_set_progress("barProgress", 100);
-			Stone_HMI_Set_Text("button", "btnStart", "Iniciar");
-			String spinsText(this->getCurrentSpinsQuantity());
-			Stone_HMI_Set_Text("label", "lblSpinsCurrent", spinsText.c_str());
+		const int pwm = motorOn ? this->angularVelocity : 0;
+		if(pwm != lastPwm) {
+			motorControl.setPin(7, pwm);
+			lastPwm = pwm;
 		}
 	}
 }
 
 void Motor::parseIncome(void * data) {
+	(void)data;
 }

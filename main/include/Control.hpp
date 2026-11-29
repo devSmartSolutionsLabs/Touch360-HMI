@@ -17,7 +17,7 @@ enum GloogerEvent {
 struct Gloog {
 	GloogerEvent type;
 	time_t unixtime;
-	Status status;
+	MachineState state;
 	unsigned int data; // optional. Generally spins quantity
 };
 

@@ -7,13 +7,27 @@
 #include "Stone_HMI_Define.h"
 #include "hmi_helpers.hpp"
 
-/*
- * Actualizaciones de la página Home usando el API oficial de Stone
- * (Stone_HMI_Define.h) en lugar de messagesQueue.
- * Solo se envía cada valor cuando cambia, para no saturar el UART de la HMI.
- */
+/* Interfaz de la página Home según la máquina de estados. */
 
 Watcher::Watcher(const char *name) : Thread(name) {}
+
+static const char *startTextFor(MachineState state) {
+    switch (state) {
+        case MachineState::IDLE:
+            return "Iniciar";
+        case MachineState::RUNNING:
+            return "Pausar";
+        case MachineState::PAUSED:
+            return "Seguir";
+        case MachineState::STOPPED:
+            return "Nuevo";
+        case MachineState::COMPLETED:
+            return "Reiniciar";
+        case MachineState::TEST:
+            return "Iniciar";
+    }
+    return "Iniciar";
+}
 
 void Watcher::run(void *data) {
     (void)data;
@@ -22,8 +36,8 @@ void Watcher::run(void *data) {
     Motor *motor = Motor::getInstance();
 
     String lastDebug;
-    String lastStopText;
     String lastStartText;
+    String lastStopText;
     String lastSpinsText;
     int lastPercent = -1;
     uint64_t lastColor = 0;
@@ -38,52 +52,48 @@ void Watcher::run(void *data) {
             continue;
         }
 
-        /* Refresco completo cada ~2 s: si las primeras tramas se enviaron
-           antes de que la HMI terminara de arrancar, se reenvían. */
+        /* Refresco completo cada 5 s y máximo de la barra al iniciar. */
+        if (!initialized) {
+            Stone_HMI_Set_Max("progress_bar", "barProgress", 100.0f);
+        }
         if (++refreshCounter >= 25) {
             refreshCounter = 0;
             initialized = false;
         }
 
-        const Status status = motor->getStatus();
+        const MachineState state = motor->getState();
+        const RunPhase phase = motor->getPhase();
+        const StopReason reason = motor->getStopReason();
+        const unsigned int current = motor->getCurrentSpinsQuantity();
+        const unsigned int maxSpins = motor->getMaxSpinsQuantity();
 
         String info;
-        switch (status) {
-            case Status::OFF:
+        switch (state) {
+            case MachineState::IDLE:
                 info = "off";
                 break;
-            case Status::TEST:
+            case MachineState::TEST:
                 info = "testing. Velocity " +
                        String(motor->getAngularVelocity());
                 break;
-            case Status::PAUSED:
+            case MachineState::RUNNING:
+                info = (phase == RunPhase::DECELERATING
+                            ? "running with break. Velocity "
+                            : "running. Velocity ") +
+                       String(motor->getAngularVelocity());
+                break;
+            case MachineState::PAUSED:
                 info = "paused";
                 break;
-            case Status::PAUSED_BY_ERROR:
-                info = "paused by error";
+            case MachineState::STOPPED:
+                info = (reason == StopReason::PAPER_UP ||
+                        reason == StopReason::PAPER_DOWN)
+                           ? "paper cut"
+                           : "stopped";
                 break;
-            case Status::RUNNING:
-                info = "running. Velocity " +
-                       String(motor->getAngularVelocity());
-                break;
-            case Status::RUNNING_WITH_BREAK:
-                info = "runnning with break. Velocity " +
-                       String(motor->getAngularVelocity());
-                break;
-            case Status::HALTED:
-                info = "halted";
-                break;
-            case Status::FINISHED:
+            case MachineState::COMPLETED:
                 info = "finished";
                 break;
-            default:
-                info = "";
-                break;
-        }
-
-        /* Al entrar por primera vez, fijar el máximo de la barra a 100. */
-        if (!initialized) {
-            Stone_HMI_Set_Max("progress_bar", "barProgress", 100.0f);
         }
 
         String debug = "Motor " + info + ".";
@@ -92,41 +102,37 @@ void Watcher::run(void *data) {
             lastDebug = debug;
         }
 
-        const char *stopText = status == Status::FINISHED ? "Nuevo" : "Parar";
-        if (!initialized || lastStopText != stopText) {
-            Stone_HMI_Set_Text("button", "btnStop", stopText);
-            lastStopText = stopText;
+        const char *startText = startTextFor(state);
+        if (!initialized || lastStartText != startText) {
+            Stone_HMI_Set_Text("button", "btnStart", startText);
+            lastStartText = startText;
         }
 
-        uint64_t color = lastColor;
-        if (status == Status::HALTED || status == Status::FINISHED) {
-            color = 4278190334ULL;
-        }
-        if (!initialized || color != lastColor) {
-            Stone_HMI_Set_Color("barProgress", "fg_color", color);
-            lastColor = color;
+        /* btnStop siempre "Parar". */
+        if (!initialized || lastStopText != "Parar") {
+            Stone_HMI_Set_Text("button", "btnStop", "Parar");
+            lastStopText = "Parar";
         }
 
-        if (status == Status::PAUSED || status == Status::PAUSED_BY_ERROR) {
-            if (!initialized || lastStartText != "Seguir") {
-                Stone_HMI_Set_Text("button", "btnStart", "Seguir");
-                lastStartText = "Seguir";
-            }
+        const bool stopVisible = state != MachineState::RUNNING;
+        if (!initialized || (int)stopVisible != lastImgStop) {
+            hmi_set_image_visible("imgStop", stopVisible);
+            lastImgStop = stopVisible;
         }
 
-        /* Vueltas actuales: se muestran siempre, sea cual sea el estado. */
-        String spinsText(motor->getCurrentSpinsQuantity());
+        /* Vueltas actuales: siempre. */
+        String spinsText(current);
         if (!initialized || lastSpinsText != spinsText) {
             Stone_HMI_Set_Text("label", "lblSpinsCurrent", spinsText.c_str());
             lastSpinsText = spinsText;
         }
 
+        /* Barra: porcentaje de vueltas actuales sobre el objetivo. */
         int percent = 0;
-        const unsigned int maxSpins = motor->getMaxSpinsQuantity();
-        if (maxSpins > 0) {
-            percent = (int)((motor->getCurrentSpinsQuantity() * 100U +
-                             maxSpins / 2U) /
-                            maxSpins);
+        if (state == MachineState::COMPLETED) {
+            percent = 100;
+        } else if (maxSpins > 0) {
+            percent = (int)((current * 100U + maxSpins / 2U) / maxSpins);
             if (percent > 100) {
                 percent = 100;
             }
@@ -136,27 +142,15 @@ void Watcher::run(void *data) {
             lastPercent = percent;
         }
 
-        if (status != Status::RUNNING &&
-            status != Status::RUNNING_WITH_BREAK) {
-            if (!initialized || lastImgStop != 1) {
-                hmi_set_image_visible("imgStop", true);
-                lastImgStop = 1;
-            }
-            initialized = true;
-            continue;
+        uint64_t color = lastColor;
+        if (state == MachineState::RUNNING) {
+            color = 4278190208ULL;
+        } else {
+            color = 4278190334ULL;
         }
-
-        if (lastImgStop != 0) {
-            hmi_set_image_visible("imgStop", false);
-            lastImgStop = 0;
-        }
-        if (lastStopText != "Parar") {
-            Stone_HMI_Set_Text("button", "btnStop", "Parar");
-            lastStopText = "Parar";
-        }
-        if (lastStartText != "Pausar") {
-            Stone_HMI_Set_Text("button", "btnStart", "Pausar");
-            lastStartText = "Pausar";
+        if (!initialized || color != lastColor) {
+            Stone_HMI_Set_Color("barProgress", "fg_color", color);
+            lastColor = color;
         }
 
         initialized = true;

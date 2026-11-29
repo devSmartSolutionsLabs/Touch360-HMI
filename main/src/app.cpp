@@ -5,16 +5,24 @@
 
 Motor *motor;
 
-/* Control de la aceleración del motor (igual que la rama original). */
+/* Rampa de velocidad del motor. */
 void IRAM_ATTR interruptMotorSecondHand(void *arg) {
     (void)arg;
-    if (motor->getStatus() == Status::RUNNING) {
-        motor->incrementAngularVelocity();
+
+    if (motor->getState() != MachineState::RUNNING) {
+        motor->stopRamp();
+        return;
     }
-    if (motor->getStatus() == Status::RUNNING_WITH_BREAK &&
-        motor->decrementAngularVelocity() == 0) {
-        esp_timer_stop(motor->secondHandTimer);
-        motor->secondHandTimer = nullptr;
+
+    if (motor->getPhase() == RunPhase::ACCELERATING) {
+        if (motor->incrementAngularVelocity() >=
+            motor->getMaxAngularVelocity()) {
+            motor->stopRamp();
+        }
+    } else if (motor->getPhase() == RunPhase::DECELERATING) {
+        if (motor->decrementAngularVelocity() <= 0) {
+            motor->stopRamp();
+        }
     }
 }
 

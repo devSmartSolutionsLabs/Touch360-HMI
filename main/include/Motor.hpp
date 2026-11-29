@@ -34,7 +34,13 @@ class Motor : public Thread {
 		volatile int angularVelocity;
 		volatile unsigned int maxSpinsQuantity;
 		volatile unsigned int currentSpinsQuantity;
-		volatile Status status;
+		volatile MachineState state;
+		volatile StopReason stopReason;
+		volatile RunPhase phase;
+		volatile unsigned int spinsAtStop;
+
+		void enterRunning(bool resetSpins);
+		void goStopped(StopReason reason);
 
 	public:
 		esp_timer_handle_t secondHandTimer = nullptr;
@@ -58,6 +64,7 @@ class Motor : public Thread {
 		int getAngularVelocity() const;
 		unsigned int getMaxSpinsQuantity() const;
 		unsigned int getCurrentSpinsQuantity() const;
+		unsigned int getSpinsAtStop() const;
 
 		void incrementCurrentSpinsQuantity();
 
@@ -66,22 +73,24 @@ class Motor : public Thread {
 		void setMaxAngularVelocity(int maxAngularVelocity);
 		int getMaxAngularVelocity() const;
 
-		/**
-		 * Halt the motor as an emergency.
-		 */
-		void halt(Status status = HALTED);
+		MachineState getState() const;
+		RunPhase getPhase() const;
+		StopReason getStopReason() const;
 
-		/**
-		 * Finished.
-		 */
-		void stop();
+		/* Acciones de la máquina de estados. */
+		void start();          // IDLE -> RUNNING
+		void pause();          // RUNNING -> PAUSED
+		void resume();         // PAUSED -> RUNNING
+		void restart();        // COMPLETED -> RUNNING (resetea)
+		void stopByOperator(); // RUNNING/PAUSED -> STOPPED (conserva)
+		void acknowledge();    // STOPPED -> IDLE (resetea)
+		void paperCut(bool upper); // RUNNING/PAUSED -> STOPPED (papel)
+		void enterTest();      // IDLE -> TEST
+		void exitTest();       // TEST -> IDLE
 
-		/**
-		 * Alternating running - paused.
-		 */
-		void toggleStatus();
-
-		Status getStatus() const;
+		/* Ramplas de velocidad (usadas por el timer). */
+		void startRamp();
+		void stopRamp();
 
 		Commodity getPaperUpStatus() const;
 		Commodity getPaperDownStatus() const;

@@ -1,5 +1,33 @@
 # Changelog Touch360 HMI
 
+## 2026-11-28 — Nueva máquina de estados
+
+- Un solo enum `MachineState`: `IDLE`, `RUNNING`, `PAUSED`, `STOPPED`,
+  `COMPLETED`, `TEST`; el motivo de parada va en `StopReason`
+  (`OPERATOR`, `PAPER_UP`, `PAPER_DOWN`, `OTHER`).
+- `RunPhase` (`ACCELERATING`, `STEADY`, `DECELERATING`) sustituye al estado
+  `RUNNING_WITH_BREAK`: la desaceleración es una fase interna de `RUNNING`.
+- Botones:
+  - `btnStop` siempre “Parar”; solo detiene desde RUNNING/PAUSED.
+  - `btnStart` cambia según estado: Iniciar (IDLE), Pausar (RUNNING),
+    Seguir (PAUSED), Nuevo (STOPPED), Reiniciar (COMPLETED).
+- Transiciones:
+  - `RUNNING/PAUSED --Parar--> STOPPED` (congela la cuenta).
+  - `RUNNING/PAUSED --corte--> STOPPED` con motivo de papel.
+  - `STOPPED --Nuevo--> IDLE` (resetea a 0).
+  - `COMPLETED --Reiniciar--> RUNNING` (resetea a 0 y aplica rampa).
+  - `IDLE --Iniciar--> RUNNING` (IDLE ya está en 0, sin reset).
+- La cuenta solo se reinicia al salir de STOPPED hacia IDLE y al reiniciar
+  desde COMPLETED.
+- `TEST` solo desde IDLE y vuelve a IDLE.
+- Cambio de rollo (radio) y velocidad (slider `0x1040/0x1041`) permitido en
+  marcha/pausa, aplicado en vivo.
+- Corregidos: comparación `==` en `previousMotorStatus`, condición de pausa
+  siempre verdadera, y `setMaxAngularVelocity` comparando la variable
+  equivocada.
+- La UI de Home (btnStart, btnStop, imgStop, barra, lbDebug) se deriva del
+  estado y del motivo de parada.
+
 ## 2026-11-28 — Barra de progreso funcional
 
 - `barProgress` ahora se actualiza con el porcentaje calculado
