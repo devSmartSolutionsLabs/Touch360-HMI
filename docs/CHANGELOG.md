@@ -1,5 +1,19 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Fase 2: WiFi AP/STA
+
+- Módulo `network` con WiFi STA/AP y credenciales en NVS (`wifi/ssid`,
+  `wifi/pass`).
+- Sin credenciales o si falla la conexión: AP `Bobinadora-0001` /
+  `20120415H` en `192.168.4.1`.
+- Con credenciales: intenta STA (timeout 15 s); al conectar se apaga el AP y
+  se reintenta cada 5 s si se pierde la red.
+- API para el resto del firmware: `net_is_connected()`, `net_is_ap()`,
+  `net_get_ip()`, `net_get_ssid()`, `net_save_credentials()`,
+  `net_clear_credentials()`, `net_scan()`.
+- Stacks de Motor y Watcher reducidos de 25 KB a 8 KB para dejar heap a WiFi.
+- Binario con WiFi: ~898 KB (51 % libre en el slot OTA de 1,75 MB).
+
 ## 2026-11-29 — Fase 1: particiones OTA y versión
 
 - Nueva tabla de particiones de 4 MB:

@@ -2,6 +2,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "network.hpp"
 #include "nvs_flash.h"
 
 extern void setup();
@@ -18,6 +19,7 @@ extern "C" void app_main(void) {
     ESP_ERROR_CHECK(error);
 
     ESP_LOGI(TAG, "Touch360 HMI (port ESP-IDF del codigo de la rama)");
+    network_init();
     setup();
 
     while (true) {

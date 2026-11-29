@@ -19,7 +19,7 @@ void Thread::start() {
 	xTaskCreatePinnedToCore(
 		&runTask,          //Function to implement the task
 		name,         //Name of the task
-		25000,              //Stack size in words
+		8192,               //Stack size in bytes
 		this,              //Task input parameter
 		this->taskPriority,//Priority of the task
 		&taskHandler,      //Task handle.
