@@ -60,23 +60,19 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 
 		case HMI_CMD_ACK_BUTTON_SYS:
 		case HMI_CMD_ACK_BUTTON_USER:
-			if (strncmp("btn_config",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+			if (strncmp("btnConfig",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
 				Stone_HMI_Open_Win("configPage");
 				return;
 			}
-			if (strncmp("btn_plotter",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+			if (strncmp("btnHome",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
 				Stone_HMI_Open_Win("home_page");
 				return;
 			}
-			if (strncmp("btn_history",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+			if (strncmp("btnHistory",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
 				Stone_HMI_Open_Win("historyPage");
 				return;
 			}
-			if (strncmp("btn_credit",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
-				Stone_HMI_Open_Win("creditPage");
-				return;
-			}
-			if (strncmp("btn_admin",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+			if (strncmp("btnLogo",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
 				Stone_HMI_Open_Win("sslPage");
 				return;
 			}
