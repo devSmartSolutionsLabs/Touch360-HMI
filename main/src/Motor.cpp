@@ -31,6 +31,8 @@ Motor::Motor(const char * name)
 	  phase(RunPhase::STEADY),
 	  spinsAtStop(0) {
 	this->maxAngularVelocity = this->control->getMaxVelocity();
+	this->maxSpinsQuantity =
+	    this->control->getRollQuantity(this->control->getSelectedRoll());
 
 	// This motor will run forever
 	Thread::start();

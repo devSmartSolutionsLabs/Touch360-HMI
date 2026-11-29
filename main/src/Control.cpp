@@ -54,7 +54,9 @@ void Control::beginSerialPort(HardwareSerial& serial, unsigned long baud, uint32
 
 static int s_lastPaperState = -2;
 static volatile bool s_view_known = false;
+static bool s_radio_known = false;
 static unsigned int s_selectedRoll = 0;
+static volatile uint32_t s_ui_generation = 0;
 
 static uint32_t read_be_u32(const uint8_t *data);
 
@@ -102,13 +104,20 @@ static void selectRoll(Control *control, unsigned int index) {
 
 	Motor *motor = Motor::getInstance();
 	motor->setMaxSpinsQuantity(spins);
-	s_selectedRoll = index;
+	control->setSelectedRoll(index);
 
 	char text[16];
 	snprintf(text, sizeof(text), "%u", spins);
 	Stone_HMI_Set_Text("label", "lblSpinsTotal", text);
 
 	Serial.printf("Radio %u: spins=%u\n", index + 1, spins);
+}
+
+/* Marca en la HMI el rollo indicado y desmarca los otros dos. */
+static void applyRadioToHmi(unsigned int index) {
+	hmi_set_radio("typeSelected1", index == 0);
+	hmi_set_radio("typeSelected2", index == 1);
+	hmi_set_radio("typeSelected3", index == 2);
 }
 
 /* Spinners de configuración (0x1081): nombre + valor de 4 bytes. Cada dígito
@@ -174,6 +183,11 @@ static void viewSyncTask(void *argument) {
 	vTaskDelay(pdMS_TO_TICKS(1500));
 	for (int attempt = 0; attempt < 30 && !s_view_known; ++attempt) {
 		Stone_HMI_Get_Displayed_Win();
+		if (!s_radio_known) {
+			Stone_HMI_Get_Checked("typeSelected1");
+			Stone_HMI_Get_Checked("typeSelected2");
+			Stone_HMI_Get_Checked("typeSelected3");
+		}
 		vTaskDelay(pdMS_TO_TICKS(1000));
 	}
 	vTaskDelete(nullptr);
@@ -209,12 +223,32 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 	(void)printable;
 
 	switch(hmi_msg.cmd) {
-		case HMI_CMD_ACK_SYS_BOOT_CMD: // La HMI arrancó: queda en home_page
+		case HMI_CMD_ACK_SYS_BOOT_CMD: { // La HMI arrancó: queda en home_page
+			static TickType_t lastBoot = 0;
+			const TickType_t now = xTaskGetTickCount();
+			if (lastBoot != 0 &&
+			    (now - lastBoot) < pdMS_TO_TICKS(1000)) {
+				return;
+			}
+			lastBoot = now;
+
 			this->view = HOME;
 			s_view_known = true;
+
+			/* La HMI arranca sin radio seleccionado: forzar el último
+			   guardado en NVS y aplicarlo. */
+			const unsigned int roll = s_selectedRoll;
+			selectRoll(this, roll);
+			applyRadioToHmi(roll);
+			s_radio_known = true;
+
+			/* Refresco completo de la interfaz en el Watcher. */
+			++s_ui_generation;
+
 			sendPaperStatus(true);
 			Stone_HMI_Get_Displayed_Win();
 			return;
+		}
 
 		case HMI_CMD_ACK_WINDOW_GET_WINDOW: // 0x2001: respuesta a get_displayed_window
 		case HMI_CMD_ACK_WINDOW_OPENED: // 0x2007: ventana abierta
@@ -230,6 +264,26 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 				Serial.print((char)hmi_msg.data[i]);
 			}
 			Serial.println();
+			return;
+		}
+
+		case HMI_CMD_ACK_RADIO_BUTTON_STATE: { // 0x1031: respuesta a get_checked
+			const bool checked =
+			    hmi_msg.len > 0 &&
+			    ((hmi_msg.data[hmi_msg.len - 1] & 0x01) != 0);
+			if (checked) {
+				if (payload_is("typeSelected1")) {
+					selectRoll(this, 0);
+				} else if (payload_is("typeSelected2")) {
+					selectRoll(this, 1);
+				} else if (payload_is("typeSelected3")) {
+					selectRoll(this, 2);
+				} else {
+					return;
+				}
+				s_radio_known = true;
+				++s_ui_generation;
+			}
 			return;
 		}
 
@@ -310,6 +364,11 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 			if (!s_view_known) {
 				Stone_HMI_Get_Displayed_Win();
 			}
+			if (!s_radio_known) {
+				Stone_HMI_Get_Checked("typeSelected1");
+				Stone_HMI_Get_Checked("typeSelected2");
+				Stone_HMI_Get_Checked("typeSelected3");
+			}
 			sendPaperStatus(false);
 			return;
 
@@ -329,6 +388,11 @@ Control::Control() : view(HOME) {
 	}
 
 	this->preferences.begin("global", false);
+
+	const int savedRoll = this->preferences.getInt("selectedRoll", 0);
+	s_selectedRoll = (savedRoll >= 0 && savedRoll <= 2)
+	                     ? (unsigned int)savedRoll
+	                     : 0;
 }
 
 void Control::setRollQuantity(unsigned int typeIndex, unsigned int position, unsigned int newValue) {
@@ -374,4 +438,20 @@ void Control::saveMaxVelocity(int maxVelocity) {
 
 int Control::getMaxVelocity() {
 	return this->preferences.getInt("maxVelocity", 0);
+}
+
+void Control::setSelectedRoll(int index) {
+	if(index < 0 || index > 2) {
+		index = 0;
+	}
+	s_selectedRoll = (unsigned int)index;
+	this->preferences.putInt("selectedRoll", index);
+}
+
+int Control::getSelectedRoll() const {
+	return (int)s_selectedRoll;
+}
+
+uint32_t Control::uiGeneration() const {
+	return s_ui_generation;
 }

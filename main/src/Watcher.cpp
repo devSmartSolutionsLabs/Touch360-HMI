@@ -44,9 +44,17 @@ void Watcher::run(void *data) {
     int lastImgStop = -1;
     bool initialized = false;
     int refreshCounter = 0;
+    uint32_t lastGeneration = 0;
 
     while (true) {
         vTaskDelay(xDelay);
+
+        /* La HMI arrancó: forzar refresco completo de la interfaz. */
+        const uint32_t generation = this->control->uiGeneration();
+        if (generation != lastGeneration) {
+            lastGeneration = generation;
+            initialized = false;
+        }
 
         if (this->control->view != Control::HOME) {
             continue;

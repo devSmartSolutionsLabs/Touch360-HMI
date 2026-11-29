@@ -70,6 +70,14 @@ class Control {
 		void saveMaxVelocity(int maxVelocity);
 
 		int getMaxVelocity();
+
+		/* Rollo seleccionado (persistido en NVS). */
+		void setSelectedRoll(int index);
+		int getSelectedRoll() const;
+
+		/* Generación de UI: se incrementa cuando la HMI arranca para forzar
+		   un refresco completo. */
+		uint32_t uiGeneration() const;
 };
 
 #endif

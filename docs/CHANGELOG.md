@@ -1,5 +1,24 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Sincronización del radio y refresco completo de la UI
+
+- El rollo seleccionado se guarda en NVS (`global/selectedRoll`).
+- **Reinicio del ESP32 con la HMI encendida**:
+  - se consulta el radio activo con `get_checked` (`0x1031`);
+  - al recibir el marcado se adopta (`maxSpins`, `lblSpinsTotal` y NVS);
+  - si no hay ninguno marcado o la HMI no responde, se aplica el guardado.
+- **Reinicio de la HMI con el ESP32 encendido** (`0x0000`):
+  - la HMI arranca sin radio: se fuerza el último guardado con
+    `set_value` booleano (`hmi_set_radio()`), marcando uno y desmarcando los
+    otros dos;
+  - se aplica `maxSpins` y `lblSpinsTotal`;
+  - se incrementa una generación de UI para que el Watcher reenvíe todo
+    (`btnStart`, `btnStop`, `imgStop`, `lblSpinsCurrent`, `lblSpinsTotal`,
+    `barProgress`, `lbDebug`, iconos de papel) en ≤200 ms.
+- Debounce de `0x0000` (la HMI lo envía 3 veces) para no triplicar el refresco.
+- `Motor` inicializa `maxSpinsQuantity` con el rollo guardado, aun sin
+  respuesta de la HMI.
+
 ## 2026-11-28 — Fix: Stop ejecutaba Iniciar
 
 - Los botones se comparaban con `strncmp(nombre, data, hmi_msg.len - 3)`, que

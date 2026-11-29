@@ -53,3 +53,24 @@ bool hmi_set_progress(const char *widget, int percent) {
     return Stone_HMI_Cmd_Send(json) != 0;
 }
 
+/* radio_button: el manual usa value booleano (true/false). */
+bool hmi_set_radio(const char *widget, bool checked) {
+    if (widget == nullptr) {
+        return false;
+    }
+
+    char json[192];
+    const int written = snprintf(
+        json, sizeof(json),
+        "{\"cmd_code\":\"set_value\",\"type\":\"radio_button\",\"widget\":\"%s\","
+        "\"value\":%s}",
+        widget, checked ? "true" : "false");
+
+    if (written <= 0 || written >= (int)sizeof(json)) {
+        return false;
+    }
+
+    Serial.printf("HMI TX: %s\n", json);
+    return Stone_HMI_Cmd_Send(json) != 0;
+}
+

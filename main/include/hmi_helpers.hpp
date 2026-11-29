@@ -8,5 +8,6 @@
 
 bool hmi_set_image_visible(const char *widget, bool visible);
 bool hmi_set_progress(const char *widget, int percent);
+bool hmi_set_radio(const char *widget, bool checked);
 
 #endif
