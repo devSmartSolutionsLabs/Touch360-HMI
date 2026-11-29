@@ -265,20 +265,20 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 
 		case HMI_CMD_ACK_BUTTON_SYS:
 		case HMI_CMD_ACK_BUTTON_USER:
-			if (strncmp("btnConfig",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+			if (payload_is("btnConfig")) {
 				Stone_HMI_Open_Win("configPage");
 			}
-			else if (strncmp("btnHome",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+			else if (payload_is("btnHome")) {
 				Stone_HMI_Open_Win("home_page");
 			}
-			else if (strncmp("btnHistory",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+			else if (payload_is("btnHistory")) {
 				Stone_HMI_Open_Win("historyPage");
 			}
-			else if (strncmp("btnLogo",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+			else if (payload_is("btnLogo")) {
 				Stone_HMI_Open_Win("sslPage");
 			}
 			/* Botón START: acción según el estado de máquina. */
-			else if (strncmp("btnStart",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+			else if (payload_is("btnStart")) {
 				Motor *motor = Motor::getInstance();
 				switch(motor->getState()) {
 					case MachineState::IDLE:
@@ -301,7 +301,7 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 				}
 			}
 			/* Botón STOP: siempre detiene, nunca resetea. */
-			else if (strncmp("btnStop",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+			else if (payload_is("btnStop")) {
 				Motor::getInstance()->stopByOperator();
 			}
 

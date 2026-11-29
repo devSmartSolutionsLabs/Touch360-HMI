@@ -1,5 +1,18 @@
 # Changelog Touch360 HMI
 
+## 2026-11-28 — Fix: Stop ejecutaba Iniciar
+
+- Los botones se comparaban con `strncmp(nombre, data, hmi_msg.len - 3)`, que
+  compara dos caracteres menos del nombre. Para `btnStop` (7) + estado
+  (`len=8`), `len-3=5` y los primeros 5 caracteres coinciden con `btnStart`
+  (“btnSt”), por lo que **Parar ejecutaba la acción de Iniciar**: pausaba en
+  RUNNING y desde STOPPED reconocía y volvía a arrancar.
+- Ahora se usa `payload_is()` con el **nombre completo** para los seis
+  botones (`btnConfig`, `btnHome`, `btnHistory`, `btnLogo`, `btnStart`,
+  `btnStop`).
+- Resultado: Parar solo detiene (RUNNING/PAUSED → STOPPED) y no hace nada en
+  otros estados.
+
 ## 2026-11-28 — Fix: la tarea del motor no se creaba
 
 - `Motor::start()` (acción IDLE → RUNNING) ocultaba `Thread::start()`. El
