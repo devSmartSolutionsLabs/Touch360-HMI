@@ -1,5 +1,17 @@
 # Changelog Touch360 HMI
 
+## 2026-11-28 — Fix: la tarea del motor no se creaba
+
+- `Motor::start()` (acción IDLE → RUNNING) ocultaba `Thread::start()`. El
+  constructor llamaba a la acción de estado, imprimía “No spins configured” y
+  la tarea del motor nunca se creaba; los sensores quedaban en `MISSING` y
+  Start respondía “Missing commodities”.
+- La acción pasa a `Motor::startMachine()` y el constructor usa
+  `Thread::start()`.
+- `Control` actualizado a `motor->startMachine()`.
+- Arranque esperado: dos “Starting some task…”, “Paper up present” y
+  “Paper down present”.
+
 ## 2026-11-28 — Nueva máquina de estados
 
 - Un solo enum `MachineState`: `IDLE`, `RUNNING`, `PAUSED`, `STOPPED`,

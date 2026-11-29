@@ -282,7 +282,7 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 				Motor *motor = Motor::getInstance();
 				switch(motor->getState()) {
 					case MachineState::IDLE:
-						motor->start();
+						motor->startMachine();
 						break;
 					case MachineState::RUNNING:
 						motor->pause();

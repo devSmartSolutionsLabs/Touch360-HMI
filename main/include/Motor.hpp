@@ -78,7 +78,7 @@ class Motor : public Thread {
 		StopReason getStopReason() const;
 
 		/* Acciones de la máquina de estados. */
-		void start();          // IDLE -> RUNNING
+		void startMachine();   // IDLE -> RUNNING
 		void pause();          // RUNNING -> PAUSED
 		void resume();         // PAUSED -> RUNNING
 		void restart();        // COMPLETED -> RUNNING (resetea)

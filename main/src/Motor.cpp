@@ -33,7 +33,7 @@ Motor::Motor(const char * name)
 	this->maxAngularVelocity = this->control->getMaxVelocity();
 
 	// This motor will run forever
-	this->start();
+	Thread::start();
 }
 
 /* ------------------------------------------------------------------ */
@@ -79,7 +79,7 @@ void Motor::goStopped(StopReason reason) {
 	this->stopRamp();
 }
 
-void Motor::start() {
+void Motor::startMachine() {
 	if(this->state != MachineState::IDLE) {
 		return;
 	}
