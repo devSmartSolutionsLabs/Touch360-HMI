@@ -1,5 +1,10 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Documentación del protocolo HMI
+
+- Se añade `docs/stone_instruction_v25.txt` (referencia del protocolo STONE).
+- Se eliminan capturas temporales de depuración (`docs/hmi_*_capture*.txt`).
+
 ## 2026-11-29 — Parar en COMPLETED vuelve a IDLE
 
 - En estado COMPLETED (“finish”), el botón **Parar** (`btnStop`) ahora vuelve a
