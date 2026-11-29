@@ -9,6 +9,8 @@
 #define APPLICATION_SERIAL_BUFFER_SIZE 512
 #endif
 
+#define CONTROL_ROLL_COUNT 3
+
 enum GloogerEvent {
 	LOG,
 	STOCK

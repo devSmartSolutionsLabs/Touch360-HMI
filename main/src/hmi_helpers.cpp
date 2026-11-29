@@ -74,3 +74,45 @@ bool hmi_set_radio(const char *widget, bool checked) {
     return Stone_HMI_Cmd_Send(json) != 0;
 }
 
+/* text_selector (spinners): array de 4 enteros. */
+bool hmi_set_spinner(const char *widget, int d0, int d1, int d2, int d3) {
+    if (widget == nullptr) {
+        return false;
+    }
+
+    char json[192];
+    const int written = snprintf(
+        json, sizeof(json),
+        "{\"cmd_code\":\"set_value\",\"type\":\"text_selector\",\"widget\":\"%s\","
+        "\"value\":[%d,%d,%d,%d]}",
+        widget, d0, d1, d2, d3);
+
+    if (written <= 0 || written >= (int)sizeof(json)) {
+        return false;
+    }
+
+    Serial.printf("HMI TX: %s\n", json);
+    return Stone_HMI_Cmd_Send(json) != 0;
+}
+
+/* slider: value entero. */
+bool hmi_set_slider(const char *widget, int value) {
+    if (widget == nullptr) {
+        return false;
+    }
+
+    char json[192];
+    const int written = snprintf(
+        json, sizeof(json),
+        "{\"cmd_code\":\"set_value\",\"type\":\"slider\",\"widget\":\"%s\","
+        "\"value\":%d}",
+        widget, value);
+
+    if (written <= 0 || written >= (int)sizeof(json)) {
+        return false;
+    }
+
+    Serial.printf("HMI TX: %s\n", json);
+    return Stone_HMI_Cmd_Send(json) != 0;
+}
+

@@ -55,6 +55,7 @@ void Control::beginSerialPort(HardwareSerial& serial, unsigned long baud, uint32
 static int s_lastPaperState = -2;
 static volatile bool s_view_known = false;
 static bool s_radio_known = false;
+static bool s_config_sent = false;
 static unsigned int s_selectedRoll = 0;
 static volatile uint32_t s_ui_generation = 0;
 
@@ -118,6 +119,34 @@ static void applyRadioToHmi(unsigned int index) {
 	hmi_set_radio("typeSelected1", index == 0);
 	hmi_set_radio("typeSelected2", index == 1);
 	hmi_set_radio("typeSelected3", index == 2);
+}
+
+/* Envía a la HMI los valores de configuración guardados en NVS:
+   spinners por rollo, slider de velocidad y nombres de rollo. */
+static void sendConfigValues(Control *control) {
+	for (unsigned int roll = 0; roll < CONTROL_ROLL_COUNT; ++roll) {
+		const unsigned int spins = control->getRollQuantity(roll);
+		char widget[16];
+		snprintf(widget, sizeof(widget), "spinner%u1_%u4",
+		         roll + 1, roll + 1);
+		hmi_set_spinner(widget, (int)(spins % 10U),
+		                (int)((spins / 10U) % 10U),
+		                (int)((spins / 100U) % 10U),
+		                (int)((spins / 1000U) % 10U));
+	}
+
+	hmi_set_slider("slider1", control->getMaxVelocity());
+
+	String names[CONTROL_ROLL_COUNT];
+	const char *namePointers[CONTROL_ROLL_COUNT];
+	for (unsigned int index = 0; index < CONTROL_ROLL_COUNT; ++index) {
+		names[index] = control->getRollName(index);
+		namePointers[index] = names[index].c_str();
+	}
+	Stone_HMI_Set_Text_Ex("edit", "edtPaper1_3", namePointers,
+	                      CONTROL_ROLL_COUNT);
+
+	s_config_sent = true;
 }
 
 /* Spinners de configuración (0x1081): nombre + valor de 4 bytes. Cada dígito
@@ -241,6 +270,7 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 			selectRoll(this, roll);
 			applyRadioToHmi(roll);
 			s_radio_known = true;
+			sendConfigValues(this);
 
 			/* Reafirmar el bloqueo de radios según el estado. */
 			{
@@ -269,6 +299,8 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 			updateViewFromPayload(this);
 			if (this->view == HOME) {
 				sendPaperStatus(true);
+			} else if (this->view == CONFIGURATION) {
+				sendConfigValues(this);
 			}
 			return;
 
@@ -396,6 +428,9 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 				Stone_HMI_Get_Checked("typeSelected1");
 				Stone_HMI_Get_Checked("typeSelected2");
 				Stone_HMI_Get_Checked("typeSelected3");
+			}
+			if (!s_config_sent) {
+				sendConfigValues(this);
 			}
 			sendPaperStatus(false);
 			return;

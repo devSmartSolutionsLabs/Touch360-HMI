@@ -1,5 +1,18 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Configuración (spinners, slider y nombres) desde NVS
+
+- El ESP32 envía a la HMI los valores de configuración guardados en NVS:
+  - spinners por rollo (`spinner11_14`, `spinner21_24`, `spinner31_34`) con
+    array de 4 enteros;
+  - slider de velocidad (`slider1`) con `global/maxVelocity`;
+  - nombres de rollo (`edtPaper1_3`) con `rollN/name`.
+- Se envía al arrancar la HMI (`0x0000`), al abrir `configPage` (`0x2007`),
+  al detectar que el ESP32 arrancó con la HMI ya en configuración (`0x2001`)
+  y en el primer toque si aún no se había enviado.
+- Así, tanto si se reinicia la HMI como si se reinicia el ESP32, la pantalla
+  de configuración recupera los valores de NVS.
+
 ## 2026-11-29 — Bloqueo de radios en RUNNING/PAUSED/STOPPED
 
 - Los radio buttons `typeSelected1/2/3` se deshabilitan con
