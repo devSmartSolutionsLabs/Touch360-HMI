@@ -93,6 +93,31 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 			}
 
 			return;
+
+		case HMI_CMD_ACK_RADIO_BUTTON_CLICK:
+			if (strncmp("typeSelected1", (const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+				char buf[5];
+				snprintf(buf, sizeof(buf), "%u", this->getRollQuantity(0));
+				Stone_HMI_Set_Text("label", "lblSpinsTotal", buf);
+				Motor::getInstance()->setMaxSpinsQuantity(this->getRollQuantity(0));
+				return;
+			}
+			if (strncmp("typeSelected2", (const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+				char buf[5];
+				snprintf(buf, sizeof(buf), "%u", this->getRollQuantity(1));
+				Stone_HMI_Set_Text("label", "lblSpinsTotal", buf);
+				Motor::getInstance()->setMaxSpinsQuantity(this->getRollQuantity(1));
+				return;
+			}
+			if (strncmp("typeSelected3", (const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+				char buf[5];
+				snprintf(buf, sizeof(buf), "%u", this->getRollQuantity(2));
+				Stone_HMI_Set_Text("label", "lblSpinsTotal", buf);
+				Motor::getInstance()->setMaxSpinsQuantity(this->getRollQuantity(2));
+				return;
+			}
+
+			return;
 	}
 }
 
