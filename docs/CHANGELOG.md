@@ -1,5 +1,19 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Bloqueo de spinners y slider por estado
+
+- Spinners (`spinner11..34`): deshabilitados en RUNNING, PAUSED y STOPPED;
+  habilitados en IDLE, COMPLETED y TEST.
+- Slider de velocidad (`slider1`): deshabilitado solo en STOPPED; permitido en
+  RUNNING y PAUSED (y en el resto).
+- El Watcher aplica los bloqueos al cambiar de estado, aunque la página
+  visible no sea Home.
+- `sendConfigValues()` reafirma los bloqueos al abrir Configuración y al
+  arrancar la HMI.
+- Guardas: en `0x1081` (spinner) en RUNNING/PAUSED/STOPPED se ignora el cambio
+  y se reenvían los valores de NVS; en `0x1040/0x1041` (slider) en STOPPED se
+  ignora y se restaura el valor guardado.
+
 ## 2026-11-29 — Etiquetas de los radios con nombres de NVS
 
 - En Home, `lblSelected1_3` muestra los nombres de los rollos guardados en

@@ -44,6 +44,8 @@ void Watcher::run(void *data) {
     uint64_t lastColor = 0;
     int lastImgStop = -1;
     int lastRadioEnabled = -1;
+    int lastSpinnersEnabled = -1;
+    int lastSliderEnabled = -1;
     bool initialized = false;
     int refreshCounter = 0;
     uint32_t lastGeneration = 0;
@@ -56,6 +58,41 @@ void Watcher::run(void *data) {
         if (generation != lastGeneration) {
             lastGeneration = generation;
             initialized = false;
+        }
+
+        /* Bloqueos por estado, independientes de la página visible. */
+        const MachineState state = motor->getState();
+
+        const bool radiosEnabled =
+            !(state == MachineState::RUNNING ||
+              state == MachineState::PAUSED ||
+              state == MachineState::STOPPED);
+        if ((int)radiosEnabled != lastRadioEnabled) {
+            Stone_HMI_Set_Enable("typeSelected1", radiosEnabled);
+            Stone_HMI_Set_Enable("typeSelected2", radiosEnabled);
+            Stone_HMI_Set_Enable("typeSelected3", radiosEnabled);
+            lastRadioEnabled = radiosEnabled;
+        }
+
+        const bool spinnersEnabled = radiosEnabled;
+        if ((int)spinnersEnabled != lastSpinnersEnabled) {
+            static const char *spinnerWidgets[] = {
+                "spinner11", "spinner12", "spinner13", "spinner14",
+                "spinner21", "spinner22", "spinner23", "spinner24",
+                "spinner31", "spinner32", "spinner33", "spinner34",
+            };
+            for (size_t index = 0;
+                 index < sizeof(spinnerWidgets) / sizeof(spinnerWidgets[0]);
+                 ++index) {
+                Stone_HMI_Set_Enable(spinnerWidgets[index], spinnersEnabled);
+            }
+            lastSpinnersEnabled = spinnersEnabled;
+        }
+
+        const bool sliderEnabled = state != MachineState::STOPPED;
+        if ((int)sliderEnabled != lastSliderEnabled) {
+            Stone_HMI_Set_Enable("slider1", sliderEnabled);
+            lastSliderEnabled = sliderEnabled;
         }
 
         if (this->control->view != Control::HOME) {
@@ -71,23 +108,10 @@ void Watcher::run(void *data) {
             initialized = false;
         }
 
-        const MachineState state = motor->getState();
         const RunPhase phase = motor->getPhase();
         const StopReason reason = motor->getStopReason();
         const unsigned int current = motor->getCurrentSpinsQuantity();
         const unsigned int maxSpins = motor->getMaxSpinsQuantity();
-
-        /* Radios bloqueados en RUNNING, PAUSED y STOPPED. */
-        const bool radioEnabled =
-            !(state == MachineState::RUNNING ||
-              state == MachineState::PAUSED ||
-              state == MachineState::STOPPED);
-        if (!initialized || (int)radioEnabled != lastRadioEnabled) {
-            Stone_HMI_Set_Enable("typeSelected1", radioEnabled);
-            Stone_HMI_Set_Enable("typeSelected2", radioEnabled);
-            Stone_HMI_Set_Enable("typeSelected3", radioEnabled);
-            lastRadioEnabled = radioEnabled;
-        }
 
         String info;
         switch (state) {

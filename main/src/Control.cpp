@@ -146,6 +146,23 @@ static void sendConfigValues(Control *control) {
 	Stone_HMI_Set_Text_Ex("edit", "edtPaper1_3", namePointers,
 	                      CONTROL_ROLL_COUNT);
 
+	/* Bloqueo de spinners y slider según el estado de máquina. */
+	const MachineState state = Motor::getInstance()->getState();
+	const bool configLocked = state == MachineState::RUNNING ||
+	                          state == MachineState::PAUSED ||
+	                          state == MachineState::STOPPED;
+	static const char *spinnerWidgets[] = {
+		"spinner11", "spinner12", "spinner13", "spinner14",
+		"spinner21", "spinner22", "spinner23", "spinner24",
+		"spinner31", "spinner32", "spinner33", "spinner34",
+	};
+	for (size_t index = 0;
+	     index < sizeof(spinnerWidgets) / sizeof(spinnerWidgets[0]);
+	     ++index) {
+		Stone_HMI_Set_Enable(spinnerWidgets[index], !configLocked);
+	}
+	Stone_HMI_Set_Enable("slider1", state != MachineState::STOPPED);
+
 	s_config_sent = true;
 }
 
@@ -189,6 +206,15 @@ static bool handleEditName(Control *control) {
 /* Spinners de configuración (0x1081): nombre + valor de 4 bytes. Cada dígito
    se guarda en el rollo correspondiente (NVS) y actualiza el total. */
 static bool handleSpinner(Control *control) {
+	/* En RUNNING/PAUSED/STOPPED los spinners están bloqueados. */
+	const MachineState state = Motor::getInstance()->getState();
+	if (state == MachineState::RUNNING ||
+	    state == MachineState::PAUSED ||
+	    state == MachineState::STOPPED) {
+		sendConfigValues(control);
+		return true;
+	}
+
 	static const struct {
 		const char *name;
 		unsigned int roll;
@@ -372,6 +398,13 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 
 		case HMI_CMD_ACK_SLIDER_VALUE_CHANGING: // 0x1040
 		case HMI_CMD_ACK_SLIDER_VALUE_CHANGED: // 0x1041
+			/* En STOPPED el slider está bloqueado: reafirmar el valor. */
+			if (Motor::getInstance()->getState() ==
+			    MachineState::STOPPED) {
+				hmi_set_slider("slider1", this->getMaxVelocity());
+				Stone_HMI_Set_Enable("slider1", false);
+				return;
+			}
 			if(hmi_msg.len >= 11 &&
 			   memcmp(hmi_msg.data, "slider1", 7) == 0) {
 				const float value = read_be_float(hmi_msg.data + 7);
