@@ -2,9 +2,12 @@
 
 #include <Adafruit_PCF8574.h>
 #include <Adafruit_PWMServoDriver.h>
+#include <cmath>
 
 #include "Stone_HMI_Define.h"
+#include "esp_timer.h"
 #include "log_store.hpp"
+#include "nvs.h"
 
 Motor * Motor::motor = nullptr;
 
@@ -30,10 +33,22 @@ Motor::Motor(const char * name)
 	  state(MachineState::IDLE),
 	  stopReason(StopReason::NONE),
 	  phase(RunPhase::STEADY),
-	  spinsAtStop(0) {
+	  spinsAtStop(0),
+	  refSpeed(0.0f),
+	  measSpeed(0.0f),
+	  piIntegral(0.0f),
+	  vPeak(0.0f),
+	  kp(80.0f),
+	  ki(30.0f),
+	  vMin(0.3f),
+	  pulseSeen(false),
+	  lastPulseUs(0),
+	  lastProfileUs(0),
+	  controlCounter(0) {
 	this->maxAngularVelocity = this->control->getMaxVelocity();
 	this->maxSpinsQuantity =
 	    this->control->getRollQuantity(this->control->getSelectedRoll());
+	this->loadControlGains();
 
 	// This motor will run forever
 	Thread::start();
@@ -71,7 +86,23 @@ void Motor::enterRunning(bool resetSpins) {
 	this->state = MachineState::RUNNING;
 	this->phase = RunPhase::ACCELERATING;
 	this->angularVelocity = 0;
-	this->startRamp();
+	this->refSpeed = 0.0f;
+	this->measSpeed = 0.0f;
+	this->piIntegral = 0.0f;
+	this->pulseSeen = false;
+	this->controlCounter = 0;
+	this->lastPulseUs = esp_timer_get_time();
+	this->lastProfileUs = this->lastPulseUs;
+
+	const float vmax = this->maxAngularVelocity * 3.0f / 1200.0f;
+	const float crawl = (this->vMin < vmax) ? this->vMin : vmax;
+	this->vPeak = sqrtf((float)this->maxSpinsQuantity + crawl * crawl * 0.5f);
+	if(this->vPeak > vmax) {
+		this->vPeak = vmax;
+	}
+	if(this->vPeak < 0.05f) {
+		this->vPeak = 0.05f;
+	}
 }
 
 void Motor::goStopped(StopReason reason) {
@@ -79,7 +110,7 @@ void Motor::goStopped(StopReason reason) {
 	this->stopReason = reason;
 	this->state = MachineState::STOPPED;
 	this->angularVelocity = 0;
-	this->stopRamp();
+	this->refSpeed = 0.0f;
 }
 
 void Motor::startMachine() {
@@ -108,7 +139,7 @@ void Motor::pause() {
 	}
 	this->state = MachineState::PAUSED;
 	this->angularVelocity = 0;
-	this->stopRamp();
+	this->refSpeed = 0.0f;
 	log_event("PAUSE spins=%u", this->currentSpinsQuantity);
 }
 
@@ -250,6 +281,129 @@ RunPhase Motor::getPhase() const { return this->phase; }
 
 StopReason Motor::getStopReason() const { return this->stopReason; }
 
+float Motor::getReferenceSpeed() const { return this->refSpeed; }
+
+float Motor::getMeasuredSpeed() const { return this->measSpeed; }
+
+int Motor::getOutputUnits() const { return this->angularVelocity; }
+
+float Motor::getKp() const { return this->kp; }
+
+float Motor::getKi() const { return this->ki; }
+
+float Motor::getMinSpeed() const { return this->vMin; }
+
+void Motor::loadControlGains() {
+	nvs_handle_t handle;
+	if(nvs_open("ctrl", NVS_READONLY, &handle) != ESP_OK) {
+		return;
+	}
+	uint32_t value = 0;
+	if(nvs_get_u32(handle, "kp_x100", &value) == ESP_OK) {
+		this->kp = value / 100.0f;
+	}
+	if(nvs_get_u32(handle, "ki_x100", &value) == ESP_OK) {
+		this->ki = value / 100.0f;
+	}
+	if(nvs_get_u32(handle, "vmin_x1000", &value) == ESP_OK) {
+		this->vMin = value / 1000.0f;
+	}
+	nvs_close(handle);
+}
+
+void Motor::saveControlGains() {
+	nvs_handle_t handle;
+	if(nvs_open("ctrl", NVS_READWRITE, &handle) != ESP_OK) {
+		return;
+	}
+	nvs_set_u32(handle, "kp_x100", (uint32_t)(this->kp * 100.0f + 0.5f));
+	nvs_set_u32(handle, "ki_x100", (uint32_t)(this->ki * 100.0f + 0.5f));
+	nvs_set_u32(handle, "vmin_x1000",
+	            (uint32_t)(this->vMin * 1000.0f + 0.5f));
+	nvs_commit(handle);
+	nvs_close(handle);
+}
+
+void Motor::setControlGains(float newKp, float newKi, float minSpeed) {
+	if(newKp < 0.0f) newKp = 0.0f;
+	if(newKi < 0.0f) newKi = 0.0f;
+	if(minSpeed < 0.0f) minSpeed = 0.0f;
+	this->kp = newKp;
+	this->ki = newKi;
+	this->vMin = minSpeed;
+	this->saveControlGains();
+	log_event("CTRL_SAVE kp=%.1f ki=%.1f vmin=%.2f", this->kp, this->ki,
+	          this->vMin);
+}
+
+void Motor::updateSpeedLoop(float dt) {
+	const float a = 1.0f; // rev/s^2
+	const float vmax = this->maxAngularVelocity * 3.0f / 1200.0f;
+	const float crawl = (this->vMin < vmax) ? this->vMin : vmax;
+	const float remaining =
+	    (float)this->maxSpinsQuantity - (float)this->currentSpinsQuantity;
+
+	this->vPeak =
+	    sqrtf((float)this->maxSpinsQuantity + crawl * crawl * 0.5f);
+	if(this->vPeak > vmax) {
+		this->vPeak = vmax;
+	}
+	if(this->vPeak < 0.05f) {
+		this->vPeak = 0.05f;
+	}
+
+	const float decelDistance =
+	    (this->refSpeed * this->refSpeed - crawl * crawl) / (2.0f * a);
+
+	if(remaining > decelDistance) {
+		if(this->refSpeed < this->vPeak) {
+			this->refSpeed += a * dt;
+			if(this->refSpeed > this->vPeak) {
+				this->refSpeed = this->vPeak;
+			}
+		}
+		this->phase = (this->refSpeed < this->vPeak)
+		                  ? RunPhase::ACCELERATING
+		                  : RunPhase::STEADY;
+	} else {
+		if(this->refSpeed > crawl) {
+			this->refSpeed -= a * dt;
+			if(this->refSpeed < crawl) {
+				this->refSpeed = crawl;
+			}
+		}
+		this->phase = RunPhase::DECELERATING;
+	}
+
+	++this->controlCounter;
+	if(this->controlCounter < 20) {
+		return;
+	}
+	this->controlCounter = 0;
+
+	const float error = this->refSpeed - this->measSpeed;
+	this->piIntegral += error * 0.02f;
+	if(this->piIntegral > 2000.0f) this->piIntegral = 2000.0f;
+	if(this->piIntegral < -2000.0f) this->piIntegral = -2000.0f;
+
+	float output = 400.0f * this->refSpeed + this->kp * error +
+	               this->ki * this->piIntegral;
+	if(!this->pulseSeen && this->refSpeed > 0.05f && output < 80.0f) {
+		output = 80.0f;
+	}
+	if(output < 0.0f) output = 0.0f;
+	if(output > 1200.0f) output = 1200.0f;
+	this->angularVelocity = (int)output;
+
+	/* Protección: sin pulsos durante 10 s en marcha. */
+	const int64_t now = esp_timer_get_time();
+	if(this->refSpeed > 0.05f && (now - this->lastPulseUs) > 10000000LL) {
+		Serial.print("Sensor de vueltas sin pulsos\n");
+		log_event("SENSOR_LOST spins=%u", this->currentSpinsQuantity);
+		this->goStopped(StopReason::OTHER);
+	}
+}
+
 Commodity Motor::getPaperUpStatus() const { return this->paperUpStatus; }
 
 Commodity Motor::getPaperDownStatus() const { return this->paperDownStatus; }
@@ -348,42 +502,53 @@ void Motor::run(void* data) {
 			this->paperCut(this->paperUpStatus == Commodity::CUT);
 		}
 
-		/* Conteo de vueltas (solo en RUNNING). */
+		/* Conteo de vueltas + medición de velocidad (1 pulso/vuelta). */
 		const bool spinRead = remoteControl.digitalRead(PIN_SPIN);
 		if(spinRead && !previousSpinRead &&
 		   this->state == MachineState::RUNNING) {
 			this->incrementCurrentSpinsQuantity();
+			const int64_t pulseUs = esp_timer_get_time();
+			if(!this->pulseSeen) {
+				this->pulseSeen = true;
+				this->lastPulseUs = pulseUs;
+			} else {
+				const float period =
+				    (pulseUs - this->lastPulseUs) / 1000000.0f;
+				if(period > 0.02f) {
+					const float instant = 1.0f / period;
+					this->measSpeed =
+					    (this->measSpeed > 0.0f)
+					        ? (this->measSpeed * 0.6f + instant * 0.4f)
+					        : instant;
+				}
+				this->lastPulseUs = pulseUs;
+			}
 		}
 		previousSpinRead = spinRead;
 
-		/* Desaceleración y fin de ciclo. */
+		/* Perfil trapezoidal + PI (solo en RUNNING). */
 		if(this->state == MachineState::RUNNING) {
-			if(this->phase != RunPhase::DECELERATING &&
-			   this->maxSpinsQuantity > 0) {
-				unsigned int step = this->maxAngularVelocity / 55;
-				if(step == 0) {
-					step = 1;
-				}
-				unsigned int delta =
-					this->maxSpinsQuantity * step / 100;
-				if(delta > step) {
-					delta = step;
-				}
-				if(this->currentSpinsQuantity >
-				   (this->maxSpinsQuantity - delta)) {
-					this->phase = RunPhase::DECELERATING;
-					this->startRamp();
-				}
+			const int64_t nowUs = esp_timer_get_time();
+			float dt = (nowUs - this->lastProfileUs) / 1000000.0f;
+			if(dt < 0.0005f) {
+				dt = 0.0005f;
 			}
+			if(dt > 0.05f) {
+				dt = 0.05f;
+			}
+			this->lastProfileUs = nowUs;
 
-			if(this->currentSpinsQuantity >= this->maxSpinsQuantity) {
+			this->updateSpeedLoop(dt);
+
+			if(this->state == MachineState::RUNNING &&
+			   this->currentSpinsQuantity >= this->maxSpinsQuantity) {
 				this->angularVelocity = 0;
+				this->refSpeed = 0.0f;
 				this->phase = RunPhase::STEADY;
-				this->stopRamp();
 				this->spinsAtStop = this->currentSpinsQuantity;
 				this->state = MachineState::COMPLETED;
-				log_event("COMPLETED spins=%u",
-				          this->currentSpinsQuantity);
+				log_event("COMPLETED spins=%u vreal=%.2f",
+				          this->currentSpinsQuantity, this->measSpeed);
 			}
 		}
 

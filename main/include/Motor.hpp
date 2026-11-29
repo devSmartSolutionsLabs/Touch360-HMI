@@ -42,6 +42,22 @@ class Motor : public Thread {
 		void enterRunning(bool resetSpins);
 		void goStopped(StopReason reason);
 
+		/* Lazo cerrado de velocidad (rev/s). */
+		float refSpeed;
+		float measSpeed;
+		float piIntegral;
+		float vPeak;
+		float kp;
+		float ki;
+		float vMin;
+		bool pulseSeen;
+		int64_t lastPulseUs;
+		int64_t lastProfileUs;
+		int controlCounter;
+
+		void loadControlGains();
+		void updateSpeedLoop(float dt);
+
 	public:
 		esp_timer_handle_t secondHandTimer = nullptr;
 
@@ -76,6 +92,16 @@ class Motor : public Thread {
 		MachineState getState() const;
 		RunPhase getPhase() const;
 		StopReason getStopReason() const;
+
+		/* Control de velocidad. */
+		float getReferenceSpeed() const;
+		float getMeasuredSpeed() const;
+		int getOutputUnits() const;
+		float getKp() const;
+		float getKi() const;
+		float getMinSpeed() const;
+		void setControlGains(float kp, float ki, float minSpeed);
+		void saveControlGains();
 
 		/* Acciones de la máquina de estados. */
 		void startMachine();   // IDLE -> RUNNING

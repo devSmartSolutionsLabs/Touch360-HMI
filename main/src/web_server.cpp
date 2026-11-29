@@ -313,6 +313,19 @@ footer{text-align:center;color:#5d718f;font-size:.72rem;margin-top:18px}
 <div class="bar"><div id="otabar"></div></div>
 <div class="msg" id="otamsg"></div></section>
 
+<section class="card"><h2>Control de velocidad</h2>
+<div class="grid">
+<div class="kv"><div class="k">Real (rev/s)</div><div class="v" id="vreal">--</div></div>
+<div class="kv"><div class="k">Referencia</div><div class="v" id="vref">--</div></div>
+<div class="kv"><div class="k">Salida</div><div class="v" id="vout">--</div></div>
+</div>
+<label>Kp</label><input id="kp" type="number" step="0.1">
+<label>Ki</label><input id="ki" type="number" step="0.1">
+<label>Velocidad minima (rev/s)</label><input id="vmin" type="number" step="0.05">
+<div class="row"><button class="primary" onclick="saveCtrl()">Guardar control</button></div>
+<div class="msg" id="ctrlmsg"></div>
+</section>
+
 <section class="card"><h2>Estado</h2>
 <div class="grid">
 <div class="kv"><div class="k">Maquina</div><div class="v"><span id="st" class="pill idle">--</span></div></div>
@@ -344,6 +357,14 @@ async function refresh() {
     if (j.ota) {
       el('otabar').style.width = (j.ota.progress || 0) + '%';
       msg('otamsg', j.ota.message);
+    }
+    if (j.ctrl) {
+      el('vreal').textContent = (j.ctrl.meas || 0).toFixed(2);
+      el('vref').textContent = (j.ctrl.ref || 0).toFixed(2);
+      el('vout').textContent = j.ctrl.out || 0;
+      if (document.activeElement !== el('kp')) el('kp').value = j.ctrl.kp;
+      if (document.activeElement !== el('ki')) el('ki').value = j.ctrl.ki;
+      if (document.activeElement !== el('vmin')) el('vmin').value = j.ctrl.vmin;
     }
     el('install').disabled = !(j.update && j.ota && j.ota.state === 0 &&
       (j.state === 'IDLE' || j.state === 'COMPLETED'));
@@ -418,6 +439,21 @@ async function installOta() {
     msg('otamsg', await r.text());
     refresh();
   } catch (e) { msg('otamsg', 'Error al iniciar OTA'); }
+}
+
+async function saveCtrl() {
+  msg('ctrlmsg', 'Guardando...');
+  try {
+    var r = await fetch('/ctrl', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'kp=' + encodeURIComponent(el('kp').value) +
+            '&ki=' + encodeURIComponent(el('ki').value) +
+            '&vmin=' + encodeURIComponent(el('vmin').value)
+    });
+    msg('ctrlmsg', await r.text());
+    refresh();
+  } catch (e) { msg('ctrlmsg', 'Error al guardar'); }
 }
 
 setInterval(refresh, 3000);
@@ -557,6 +593,41 @@ static esp_err_t logs_handler(httpd_req_t *request) {
     return httpd_resp_send(request, LOGS_HTML, HTTPD_RESP_USE_STRLEN);
 }
 
+static esp_err_t ctrl_handler(httpd_req_t *request) {
+    char body[160] = {};
+    const int received = httpd_req_recv(request, body, sizeof(body) - 1);
+    if (received <= 0) {
+        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST,
+                                   "Sin datos");
+    }
+    body[received] = '\0';
+
+    char kp_text[16] = {};
+    char ki_text[16] = {};
+    char vmin_text[16] = {};
+    float kp = Motor::getInstance()->getKp();
+    float ki = Motor::getInstance()->getKi();
+    float vmin = Motor::getInstance()->getMinSpeed();
+
+    if (form_value(body, "kp", kp_text, sizeof(kp_text))) {
+        kp = strtof(kp_text, nullptr);
+    }
+    if (form_value(body, "ki", ki_text, sizeof(ki_text))) {
+        ki = strtof(ki_text, nullptr);
+    }
+    if (form_value(body, "vmin", vmin_text, sizeof(vmin_text))) {
+        vmin = strtof(vmin_text, nullptr);
+    }
+
+    if (kp < 0.0f || ki < 0.0f || vmin < 0.0f) {
+        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST,
+                                   "Valores invalidos");
+    }
+
+    Motor::getInstance()->setControlGains(kp, ki, vmin);
+    return httpd_resp_sendstr(request, "Control guardado");
+}
+
 static esp_err_t status_handler(httpd_req_t *request) {
     char ip[16] = {};
     char ssid[33] = {};
@@ -565,18 +636,25 @@ static esp_err_t status_handler(httpd_req_t *request) {
     net_get_ssid(ssid, sizeof(ssid));
     load_repo(repo, sizeof(repo));
 
-    char json[512];
+    char json[768];
     snprintf(json, sizeof(json),
              "{\"mode\":%d,\"connected\":%s,\"ap\":%s,\"ip\":\"%s\","
              "\"ssid\":\"%s\",\"version\":\"%s\",\"state\":\"%s\","
              "\"repo\":\"%s\",\"update\":%s,\"heap\":%u,"
+             "\"ctrl\":{\"kp\":%.2f,\"ki\":%.2f,\"vmin\":%.3f,"
+             "\"ref\":%.3f,\"meas\":%.3f,\"out\":%d},"
              "\"ota\":{\"state\":%d,\"progress\":%d,\"message\":\"%s\"}}",
              (int)net_get_mode(), net_is_connected() ? "true" : "false",
              net_is_ap() ? "true" : "false", ip, ssid,
              esp_app_get_description()->version,
              state_name(Motor::getInstance()->getState()), repo,
              s_update_available ? "true" : "false",
-             (unsigned)esp_get_free_heap_size(), s_ota_state,
+             (unsigned)esp_get_free_heap_size(),
+             Motor::getInstance()->getKp(), Motor::getInstance()->getKi(),
+             Motor::getInstance()->getMinSpeed(),
+             Motor::getInstance()->getReferenceSpeed(),
+             Motor::getInstance()->getMeasuredSpeed(),
+             Motor::getInstance()->getOutputUnits(), s_ota_state,
              s_ota_progress, s_ota_message);
 
     httpd_resp_set_type(request, "application/json");
@@ -803,6 +881,7 @@ esp_err_t web_server_start(void) {
     const httpd_uri_t logs_uri = {"/logs", HTTP_GET, logs_handler, nullptr};
     const httpd_uri_t logs_raw_uri = {"/logs/raw", HTTP_GET,
                                       logs_raw_handler, nullptr};
+    const httpd_uri_t ctrl_uri = {"/ctrl", HTTP_POST, ctrl_handler, nullptr};
 
     httpd_register_uri_handler(server, &index_uri);
     httpd_register_uri_handler(server, &status_uri);
@@ -814,6 +893,7 @@ esp_err_t web_server_start(void) {
     httpd_register_uri_handler(server, &update_uri);
     httpd_register_uri_handler(server, &logs_uri);
     httpd_register_uri_handler(server, &logs_raw_uri);
+    httpd_register_uri_handler(server, &ctrl_uri);
 
     ESP_LOGI(TAG, "Servidor web iniciado en el puerto 80");
     return ESP_OK;

@@ -1,5 +1,22 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Lazo cerrado de velocidad
+
+- Velocidad real medida con el sensor de vueltas (1 pulso/vuelta) por flanco,
+  filtrada.
+- Perfil trapezoidal con `a = 1 rev/s²`, `v_max = 3 rev/s`, `v_min = 0.3`
+  (configurable) y pico calculado `sqrt(a·N + v_min²/2)` si no alcanza para
+  `v_max`.
+- Control PI + feedforward (`K0 = 400 unidades/rev/s`), anti-windup y arranque
+  con salida mínima hasta el primer pulso.
+- Corte de marcha al alcanzar las vueltas; el arrastre a `v_min` limita el
+  sobrepaso por inercia.
+- Protección: sin pulsos durante 10 s en marcha → STOPPED (`SENSOR_LOST`).
+- Web: sección “Control de velocidad” con Kp, Ki, v_min, velocidad real,
+  referencia y salida; guardados en NVS (`ctrl/*`).
+- Eventos nuevos: `CTRL_SAVE`, `SENSOR_LOST`; `COMPLETED` incluye la velocidad
+  real.
+
 ## 2026-11-29 — Iconos de papel inmediatos
 
 - El Watcher actualiza `imgPaperUpV/X` e `imgPaperDownV/X` cada 200 ms
