@@ -1,5 +1,12 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Fase 5: IP en el label de estado
+
+- `lbDebug` (Home) muestra el estado del motor y la IP:
+  `Motor off. | 192.168.1.23`.
+- En modo AP: `Motor off. | 192.168.4.1`; sin red: `| --`.
+- Se actualiza solo cuando cambia (caché del Watcher).
+
 ## 2026-11-29 — Fase 4: OTA desde GitHub
 
 - La web permite configurar `owner/repo` en NVS (`ota/repo`).

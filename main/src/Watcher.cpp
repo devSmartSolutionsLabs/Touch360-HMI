@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "Motor.hpp"
+#include "network.hpp"
 #include "Status.hpp"
 #include "Stone_HMI_Define.h"
 #include "hmi_helpers.hpp"
@@ -45,6 +46,7 @@ void Watcher::run(void *data) {
     int lastImgStop = -1;
     int lastRadioEnabled = -1;
     int lastSpinnersEnabled = -1;
+    int lastEditsEnabled = -1;
     int lastSliderEnabled = -1;
     bool initialized = false;
     int refreshCounter = 0;
@@ -87,6 +89,15 @@ void Watcher::run(void *data) {
                 Stone_HMI_Set_Enable(spinnerWidgets[index], spinnersEnabled);
             }
             lastSpinnersEnabled = spinnersEnabled;
+        }
+
+        /* Nombres de rollo (edit): mismo bloqueo que los spinners. */
+        const bool editsEnabled = spinnersEnabled;
+        if ((int)editsEnabled != lastEditsEnabled) {
+            Stone_HMI_Set_Enable("edtPaper1", editsEnabled);
+            Stone_HMI_Set_Enable("edtPaper2", editsEnabled);
+            Stone_HMI_Set_Enable("edtPaper3", editsEnabled);
+            lastEditsEnabled = editsEnabled;
         }
 
         const bool sliderEnabled = state != MachineState::STOPPED;
@@ -142,7 +153,9 @@ void Watcher::run(void *data) {
                 break;
         }
 
-        String debug = "Motor " + info + ".";
+        char ip[16] = {};
+        net_get_ip(ip, sizeof(ip));
+        String debug = "Motor " + info + " | " + String(ip);
         if (!initialized || debug != lastDebug) {
             Stone_HMI_Set_Text("label", "lbDebug", debug.c_str());
             lastDebug = debug;
