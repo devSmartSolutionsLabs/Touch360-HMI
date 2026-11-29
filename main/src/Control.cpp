@@ -4,6 +4,7 @@
 
 #include "Stone_HMI_Define.h"
 #include "hmi_helpers.hpp"
+#include "log_store.hpp"
 
 extern HMI_ProtocolMsg hmi_msg;
 
@@ -100,17 +101,29 @@ static void updateViewFromPayload(Control *control) {	if (payload_is("home_page"
 
 /* Radio button seleccionado: muestra las vueltas guardadas del rollo.
    Se permite cambiar de rollo en marcha o pausa sin reiniciar la cuenta. */
+static void applyRadioToHmi(unsigned int index);
+
 static void selectRoll(Control *control, unsigned int index) {
+	if(index > 2) {
+		index = 0;
+	}
 	const unsigned int spins = control->getRollQuantity(index);
 
 	Motor *motor = Motor::getInstance();
 	motor->setMaxSpinsQuantity(spins);
-	control->setSelectedRoll(index);
+	const bool changed = control->getSelectedRoll() != (int)index;
+	if(changed) {
+		control->setSelectedRoll(index);
+	}
+	applyRadioToHmi(index);
 
 	char text[16];
 	snprintf(text, sizeof(text), "%u", spins);
 	Stone_HMI_Set_Text("label", "lblSpinsTotal", text);
 
+	if(changed) {
+		log_event("RADIO_SYNC sel=%u spins=%u", index + 1, spins);
+	}
 	Serial.printf("Radio %u: spins=%u\n", index + 1, spins);
 }
 
@@ -263,11 +276,12 @@ static bool handleSpinner(Control *control) {
 		const unsigned int total =
 		    control->getRollQuantity(spinners[index].roll);
 
-		char text[16];
-		snprintf(text, sizeof(text), "%u", total);
-		Stone_HMI_Set_Text("label", "lblSpinsTotal", text);
-
+		/* El label del Home solo refleja el rollo seleccionado; editar los
+		 * spinners de otro rollo no debe cambiar las vueltas totales. */
 		if (spinners[index].roll == s_selectedRoll) {
+			char text[16];
+			snprintf(text, sizeof(text), "%u", total);
+			Stone_HMI_Set_Text("label", "lblSpinsTotal", text);
 			Motor::getInstance()->setMaxSpinsQuantity(total);
 		}
 
@@ -373,9 +387,13 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 		case HMI_CMD_ACK_WINDOW_OPENED: // 0x2007: ventana abierta
 			updateViewFromPayload(this);
 			if (this->view == HOME) {
+				/* Reafirmar el rollo seleccionado al volver a Home: evita
+				   que la HMI muestre otro radio o vueltas totales erróneas. */
+				selectRoll(this, s_selectedRoll);
 				sendPaperStatus(true);
 			} else if (this->view == CONFIGURATION) {
 				sendConfigValues(this);
+				selectRoll(this, s_selectedRoll);
 			}
 			return;
 
@@ -392,18 +410,39 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 			const bool checked =
 			    hmi_msg.len > 0 &&
 			    ((hmi_msg.data[hmi_msg.len - 1] & 0x01) != 0);
-			if (checked) {
-				if (payload_is("typeSelected1")) {
-					selectRoll(this, 0);
-				} else if (payload_is("typeSelected2")) {
-					selectRoll(this, 1);
-				} else if (payload_is("typeSelected3")) {
-					selectRoll(this, 2);
-				} else {
-					return;
-				}
+			unsigned int reported = 3;
+			if (payload_is("typeSelected1")) {
+				reported = 0;
+			} else if (payload_is("typeSelected2")) {
+				reported = 1;
+			} else if (payload_is("typeSelected3")) {
+				reported = 2;
+			}
+			if (!checked || reported > 2) {
+				/* "Desmarcado": la exclusividad la decide el firmware. */
+				return;
+			}
+
+			const MachineState state = Motor::getInstance()->getState();
+			if (state == MachineState::RUNNING ||
+			    state == MachineState::PAUSED ||
+			    state == MachineState::STOPPED) {
+				/* En marcha la selección no cambia. */
+				applyRadioToHmi(s_selectedRoll);
+				return;
+			}
+
+			if (!s_radio_known) {
+				/* Primer sync tras arrancar: aceptar lo que reporte la HMI. */
+				selectRoll(this, reported);
 				s_radio_known = true;
 				++s_ui_generation;
+				Serial.printf("RADIO_SYNC boot sel=%u\n", reported + 1);
+			} else {
+				/* Ya hay selección confirmada: nunca dejamos que una
+				   respuesta tardía de get_checked la cambie; solo
+				   reafirmamos la exclusividad. */
+				applyRadioToHmi(s_selectedRoll);
 			}
 			return;
 		}
@@ -439,29 +478,50 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 			handleSpinner(this);
 			return;
 
-		case HMI_CMD_ACK_RADIO_BUTTON_CLICK: // 0x1030: radio button seleccionado
+		case HMI_CMD_ACK_RADIO_BUTTON_CLICK: { // 0x1030: radio button seleccionado
 			/* En RUNNING/PAUSED/STOPPED los radios están bloqueados: ignorar
 			   el cambio y reafirmar la selección y el bloqueo. */
-			if (Motor::getInstance()->getState() ==
-			        MachineState::RUNNING ||
-			    Motor::getInstance()->getState() ==
-			        MachineState::PAUSED ||
-			    Motor::getInstance()->getState() ==
-			        MachineState::STOPPED) {
+			const MachineState state = Motor::getInstance()->getState();
+			if (state == MachineState::RUNNING ||
+			    state == MachineState::PAUSED ||
+			    state == MachineState::STOPPED) {
 				applyRadioToHmi(s_selectedRoll);
 				Stone_HMI_Set_Enable("typeSelected1", false);
 				Stone_HMI_Set_Enable("typeSelected2", false);
 				Stone_HMI_Set_Enable("typeSelected3", false);
 				return;
 			}
+
+			unsigned int clicked = 3;
 			if (payload_is("typeSelected1")) {
-				selectRoll(this, 0);
+				clicked = 0;
 			} else if (payload_is("typeSelected2")) {
-				selectRoll(this, 1);
+				clicked = 1;
 			} else if (payload_is("typeSelected3")) {
-				selectRoll(this, 2);
+				clicked = 2;
 			}
+			if (clicked > 2) {
+				return;
+			}
+
+			/* Debounce: la HMI puede emitir el mismo click repetido. */
+			static TickType_t lastClick = 0;
+			static unsigned int lastIndex = 3;
+			const TickType_t nowTick = xTaskGetTickCount();
+			if (clicked == lastIndex && lastClick != 0 &&
+			    (nowTick - lastClick) < pdMS_TO_TICKS(300)) {
+				applyRadioToHmi(s_selectedRoll);
+				return;
+			}
+			lastClick = nowTick;
+			lastIndex = clicked;
+
+			selectRoll(this, clicked);
+			s_radio_known = true;
+			++s_ui_generation;
+			Serial.printf("RADIO_SYNC click sel=%u\n", clicked + 1);
 			return;
+		}
 
 		case HMI_CMD_ACK_BUTTON_SYS:
 		case HMI_CMD_ACK_BUTTON_USER:

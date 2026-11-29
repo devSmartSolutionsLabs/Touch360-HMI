@@ -1,5 +1,22 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Radios y spinners siempre coherentes por rollo
+
+- **Bug corregido**: editar los spinners de un rollo no seleccionado ya no
+  cambia `lblSpinsTotal` en Home. El label y `maxSpinsQuantity` solo se
+  actualizan cuando el rollo editado es el seleccionado.
+- **Exclusividad de radios**: `selectRoll()` ahora llama siempre a
+  `applyRadioToHmi()`, de modo que solo un radio queda marcado aunque la HMI
+  no los trate como grupo.
+- **0x1031 (`get_checked`)**: ya no cambia la selección cuando ya está
+  confirmada. Solo se acepta en el primer sync tras el arranque; después solo
+  reafirma la exclusividad. Se ignora también en RUNNING/PAUSED/STOPPED.
+- **Al abrir Home o Configuración**: se reafirman el radio seleccionado,
+  `lblSpinsTotal` y (en Config) los spinners, evitando derivas al navegar.
+- **Debounce de 300 ms** en los clicks de radio para descartar eventos
+  duplicados de la HMI.
+- Nuevo evento de log `RADIO_SYNC sel=N spins=M` cuando cambia la selección.
+
 ## 2026-11-29 — Feedforward con escala real y Ki más rápido
 
 - **Bug corregido**: el feedforward estaba fijo en `400` unidades por rev/s
