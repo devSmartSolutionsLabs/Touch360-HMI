@@ -1,5 +1,12 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Fix: /logs daba 404
+
+- El servidor HTTP admite 8 rutas por defecto y ya había 10 registradas, por
+  lo que `/logs` y `/logs/raw` no se registraban.
+- `max_uri_handlers = 16`.
+- El visor queda en `http://<IP>/logs` y el texto crudo en `/logs/raw`.
+
 ## 2026-11-29 — Documentación de hardware
 
 - Documentado que el firmware funciona en la placa **KC868-A4S** (Kincony,

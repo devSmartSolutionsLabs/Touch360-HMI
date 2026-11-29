@@ -772,6 +772,7 @@ static esp_err_t update_handler(httpd_req_t *request) {
 esp_err_t web_server_start(void) {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.lru_purge_enable = true;
+    config.max_uri_handlers = 16;
 
     httpd_handle_t server = nullptr;
     esp_err_t error = httpd_start(&server, &config);
