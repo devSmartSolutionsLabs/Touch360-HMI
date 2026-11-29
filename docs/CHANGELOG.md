@@ -1,5 +1,12 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Lógica de sensores de papel para campo
+
+- Se revierte la inversión temporal: ahora **LOW = papel presente**,
+  **HIGH = corte** (sensores reales activos a bajo).
+- `start()` exige ambos sensores presentes; un corte en RUNNING/PAUSED pasa a
+  STOPPED con motivo `PAPER_UP`/`PAPER_DOWN`.
+
 ## 2026-11-29 — Hora por Internet con respaldo y logs de red
 
 - SNTP (`pool.ntp.org`) al conectar WiFi; zona horaria `PET-5` (Perú).

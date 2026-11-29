@@ -63,9 +63,7 @@ Mapa del PCF8574:
 
 ## Notas
 
-- La lógica de los sensores de papel está **invertida temporalmente** porque
-  no hay sensores conectados. Debe revertirse en `main/src/Motor.cpp` al
-  instalarlos.
+- Los sensores de papel son **activos a bajo**: LOW = presente, HIGH = corte.
 - Esta placa no usa los relés/entradas integrados del KC868-A4S: el control se
   hace con el PCF8574 y el PCA9685 externos, igual que el diseño original de
   la máquina.

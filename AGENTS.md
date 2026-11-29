@@ -17,7 +17,7 @@ No se considera terminado un cambio si no está commiteado y documentado.
 - **Placa probada y funcionando: KC868-A4S (Kincony, ESP32, 4 MB flash).**
 - HMI STONE por UART2: TX GPIO14, RX GPIO5, 115200 8N1.
 - Expansor PCF8574 en I2C 0x24 (SDA=4, SCL=16):
-  - P4/P5: sensores de papel (lógica invertida temporalmente).
+  - P4/P5: sensores de papel (LOW = presente, HIGH = corte).
   - P6: sensor de vueltas.
   - P7: sensor de test.
   - P0: motor, P2: electroválvula.

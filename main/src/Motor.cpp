@@ -313,8 +313,8 @@ void Motor::run(void* data) {
 		}
 		previousTestActive = testActive;
 
-		/* Sensores de papel (lógica invertida temporalmente, sin sensores). */
-		if(remoteControl.digitalRead(PIN_PAPER_UP)) {
+		/* Sensores de papel: LOW = presente, HIGH = corte (activo a bajo). */
+		if(!remoteControl.digitalRead(PIN_PAPER_UP)) {
 			if(this->paperUpStatus != Commodity::PRESENT) {
 				this->paperUpStatus = Commodity::PRESENT;
 				Serial.print("Paper up present\n");
@@ -327,7 +327,7 @@ void Motor::run(void* data) {
 			}
 		}
 
-		if(remoteControl.digitalRead(PIN_PAPER_DOWN)) {
+		if(!remoteControl.digitalRead(PIN_PAPER_DOWN)) {
 			if(this->paperDownStatus != Commodity::PRESENT) {
 				this->paperDownStatus = Commodity::PRESENT;
 				Serial.print("Paper down present\n");
