@@ -29,8 +29,15 @@ extern "C" void app_main(void) {
     web_server_start();
     setup();
     esp_ota_mark_app_valid_cancel_rollback();
+    ESP_LOGI(TAG, "heap libre=%u bytes", (unsigned)esp_get_free_heap_size());
 
+    uint32_t seconds = 0;
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(1000));
+        if (++seconds >= 30) {
+            seconds = 0;
+            ESP_LOGI(TAG, "heap=%u min=%u", (unsigned)esp_get_free_heap_size(),
+                     (unsigned)esp_get_minimum_free_heap_size());
+        }
     }
 }

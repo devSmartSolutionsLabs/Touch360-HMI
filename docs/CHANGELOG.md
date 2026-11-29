@@ -1,5 +1,12 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Fase 7: validación de memoria
+
+- Log de heap al arrancar y cada 30 s (`heap` y `heap mínimo`).
+- `/status` incluye `heap` libre en tiempo real.
+- Stacks de Motor/Watcher fijados en 8 KB; tarea OTA en 8 KB.
+- Con WiFi+web+OTA+logs: ~1,14 MB en el slot de 1,75 MB (35 % libre).
+
 ## 2026-11-29 — Fase 6: logs críticos en flash interna
 
 - `storage` (384 KB) montada con FATFS + wear levelling en `/storage`.

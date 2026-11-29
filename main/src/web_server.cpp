@@ -322,13 +322,14 @@ static esp_err_t status_handler(httpd_req_t *request) {
     snprintf(json, sizeof(json),
              "{\"mode\":%d,\"connected\":%s,\"ap\":%s,\"ip\":\"%s\","
              "\"ssid\":\"%s\",\"version\":\"%s\",\"state\":\"%s\","
-             "\"repo\":\"%s\",\"update\":%s,"
+             "\"repo\":\"%s\",\"update\":%s,\"heap\":%u,"
              "\"ota\":{\"state\":%d,\"progress\":%d,\"message\":\"%s\"}}",
              (int)net_get_mode(), net_is_connected() ? "true" : "false",
              net_is_ap() ? "true" : "false", ip, ssid,
              esp_app_get_description()->version,
              state_name(Motor::getInstance()->getState()), repo,
-             s_update_available ? "true" : "false", s_ota_state,
+             s_update_available ? "true" : "false",
+             (unsigned)esp_get_free_heap_size(), s_ota_state,
              s_ota_progress, s_ota_message);
 
     httpd_resp_set_type(request, "application/json");
