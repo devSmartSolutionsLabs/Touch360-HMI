@@ -1,0 +1,55 @@
+# Changelog Touch360 HMI
+
+## 2026-11-28 — Barra de progreso funcional
+
+- `barProgress` ahora se actualiza con el porcentaje calculado
+  `vueltas_actuales * 100 / vueltas_totales` en cualquier estado del motor
+  (no solo en marcha).
+- Se fija el máximo de la barra con `Stone_HMI_Set_Max(..., 100)`.
+- El valor se envía como entero con `hmi_set_progress()` (el manual STONE usa
+  `value` entero para `progress_bar`), en lugar de real.
+- Al finalizar el ciclo se fuerza 100 y al reiniciar vuelve a 0.
+
+## 2026-11-28 — Spinners, radio buttons y contador
+
+- Spinners de configuración (`0x1081`, `spinner11..34`) guardan cada dígito en
+  su rollo mediante `Control::setRollQuantity()` (NVS) y actualizan
+  `lblSpinsTotal`.
+- Radio buttons (`0x1030`, `typeSelected1/2/3`): toman las vueltas guardadas,
+  las asignan a `Motor::setMaxSpinsQuantity()` y reinician el contador actual.
+- `maxSpinsQuantity` ahora es `volatile` (lo escribe la tarea HMI y lo lee la
+  tarea del motor).
+- `lblSpinsCurrent` se actualiza siempre con `Motor::getCurrentSpinsQuantity()`,
+  sin importar el estado.
+
+## 2026-11-28 — Sincronización de pantalla al arrancar
+
+- Al iniciar el ESP32 se consulta la ventana actual con
+  `Stone_HMI_Get_Displayed_Win()` (`0x2001`) y se reintenta hasta obtener
+  respuesta.
+- La ventana también se actualiza con los eventos `0x2007`.
+- El comando de arranque de la HMI (`0x0000`) fija `home_page`.
+
+## 2026-11-28 — Indicadores de papel
+
+- Se alternan `imgPaperUpV`/`imgPaperUpX` y `imgPaperDownV`/`imgPaperDownX`
+  según el estado de los sensores, mostrando solo uno de cada par.
+- `set_visible` se envía con `type:"widget"` (manual STONE V2.5RC, sección
+  3.2) mediante `hmi_set_image_visible()`.
+- Se envían al arrancar, al abrir ventana y durante cada toque, con caché.
+- La lógica de los sensores de papel está invertida temporalmente porque no
+  hay sensores conectados. Debe revertirse al instalarlos.
+
+## 2026-11-28 — Port a ESP-IDF 6.1
+
+- Se reemplazó el proyecto ESP-IDF anterior por el código de la rama
+  `update/hmi-interconnection`, manteniendo sus fuentes:
+  `Control`, `Motor`, `Watcher`, `Thread`, `Stone_HMI_*` (driver STONE 2024)
+  y `yyjson`.
+- Capa de compatibilidad Arduino → ESP-IDF en `components/arduino_compat`:
+  - `String`, `Serial`/`Serial2` con `onReceive` sobre eventos UART.
+  - `Preferences` sobre NVS.
+  - `pinMode`/`digitalWrite`/`digitalRead` sobre `driver/gpio`.
+  - `Wire`, `Adafruit_PCF8574` y `Adafruit_PWMServoDriver` sobre `i2c_master`.
+- Comunicación HMI con el driver oficial STONE 2024 (`Stone_HMI_Send/Recv`,
+  comandos y yyjson).

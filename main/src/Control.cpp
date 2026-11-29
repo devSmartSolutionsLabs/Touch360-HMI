@@ -1,8 +1,13 @@
 #include "Control.hpp"
 
+#include "Motor.hpp"
+
 #include "Stone_HMI_Define.h"
+#include "hmi_helpers.hpp"
 
 extern HMI_ProtocolMsg hmi_msg;
+
+static void startViewSync(void);
 
 Control * Control::control = nullptr;
 
@@ -10,6 +15,7 @@ Control * Control::getInstance() {
 	if(control == nullptr) {
 		control = new Control();
 		control->beginSerialPort(Serial2, 115200, SERIAL_8N1, 5, 14);
+		startViewSync();
 	}
 
 	return control;
@@ -46,36 +52,228 @@ void Control::beginSerialPort(HardwareSerial& serial, unsigned long baud, uint32
 	});
 }
 
-void Control::processMessage(unsigned char * message, size_t length, bool printable) {
-	Serial.printf("CMD: %04X\n", hmi_msg.cmd);
+static int s_lastPaperState = -2;
+static volatile bool s_view_known = false;
+static unsigned int s_selectedRoll = 0;
 
-	Serial.print("data: ");
-	for (uint16_t i = 0; i < hmi_msg.len; i++) { // print payload
-		Serial.print((char) hmi_msg.data[i]);
+static uint32_t read_be_u32(const uint8_t *data) {
+	return ((uint32_t)data[0] << 24) | ((uint32_t)data[1] << 16) |
+	       ((uint32_t)data[2] << 8) | (uint32_t)data[3];
+}
+
+static uint32_t read_le_u32(const uint8_t *data) {
+	return ((uint32_t)data[3] << 24) | ((uint32_t)data[2] << 16) |
+	       ((uint32_t)data[1] << 8) | (uint32_t)data[0];
+}
+
+static bool payload_is(const char *text) {
+	const size_t length = strlen(text);
+	return hmi_msg.len >= length && memcmp(hmi_msg.data, text, length) == 0;
+}
+
+static void updateViewFromPayload(Control *control) {	if (payload_is("home_page")) {
+		control->view = Control::HOME;
+	} else if (payload_is("configPage")) {
+		control->view = Control::CONFIGURATION;
+	} else if (payload_is("historyPage")) {
+		control->view = Control::HISTORY;
+	} else if (payload_is("sslPage")) {
+		control->view = Control::CREDITS;
+	} else {
+		return;
 	}
+	s_view_known = true;
+	Serial.printf("View: %s\n", (const char *)hmi_msg.data);
+}
+
+/* Radio button seleccionado: muestra las vueltas guardadas del rollo. */
+static void selectRoll(Control *control, unsigned int index) {
+	const unsigned int spins = control->getRollQuantity(index);
+
+	Motor *motor = Motor::getInstance();
+	motor->setMaxSpinsQuantity(spins);
+	motor->resetCurrentSpinsQuantity();
+	s_selectedRoll = index;
+
+	char text[16];
+	snprintf(text, sizeof(text), "%u", spins);
+	Stone_HMI_Set_Text("label", "lblSpinsTotal", text);
+	Stone_HMI_Set_Text("label", "lblSpinsCurrent", "0");
+
+	Serial.printf("Radio %u: spins=%u\n", index + 1, spins);
+}
+
+/* Spinners de configuración (0x1081): nombre + valor de 4 bytes. Cada dígito
+   se guarda en el rollo correspondiente (NVS) y actualiza el total. */
+static bool handleSpinner(Control *control) {
+	static const struct {
+		const char *name;
+		unsigned int roll;
+		unsigned int position;
+	} spinners[] = {
+		{"spinner11", 0, 0}, {"spinner12", 0, 1},
+		{"spinner13", 0, 2}, {"spinner14", 0, 3},
+		{"spinner21", 1, 0}, {"spinner22", 1, 1},
+		{"spinner23", 1, 2}, {"spinner24", 1, 3},
+		{"spinner31", 2, 0}, {"spinner32", 2, 1},
+		{"spinner33", 2, 2}, {"spinner34", 2, 3},
+	};
+
+	for (size_t index = 0; index < sizeof(spinners) / sizeof(spinners[0]);
+	     ++index) {
+		const size_t name_length = strlen(spinners[index].name);
+		if (hmi_msg.len < name_length + 4) {
+			continue;
+		}
+		if (memcmp(hmi_msg.data, spinners[index].name, name_length) != 0) {
+			continue;
+		}
+
+		uint32_t value = read_be_u32(hmi_msg.data + name_length);
+		if (value > 9) {
+			value = read_le_u32(hmi_msg.data + name_length);
+		}
+		if (value > 9) {
+			return true;
+		}
+
+		control->setRollQuantity(spinners[index].roll,
+		                         spinners[index].position, value);
+		const unsigned int total =
+		    control->getRollQuantity(spinners[index].roll);
+
+		char text[16];
+		snprintf(text, sizeof(text), "%u", total);
+		Stone_HMI_Set_Text("label", "lblSpinsTotal", text);
+
+		if (spinners[index].roll == s_selectedRoll) {
+			Motor::getInstance()->setMaxSpinsQuantity(total);
+		}
+
+		Serial.printf("Spinner %s=%u -> roll %u total %u\n",
+		              spinners[index].name, value,
+		              spinners[index].roll + 1, total);
+		return true;
+	}
+	return false;
+}
+
+/* Al arrancar el ESP32, pregunta a la HMI qué ventana está mostrando.
+   Reintenta hasta obtener respuesta (la HMI puede estar dormida). */
+static void viewSyncTask(void *argument) {
+	(void)argument;
+
+	vTaskDelay(pdMS_TO_TICKS(1500));
+	for (int attempt = 0; attempt < 30 && !s_view_known; ++attempt) {
+		Stone_HMI_Get_Displayed_Win();
+		vTaskDelay(pdMS_TO_TICKS(1000));
+	}
+	vTaskDelete(nullptr);
+}
+
+static void startViewSync(void) {
+	xTaskCreate(viewSyncTask, "view_sync", 5120, nullptr, 3, nullptr);
+}
+
+/* La HMI solo atiende el UART mientras está despierta, así que este estado se
+   envía durante el toque y al abrir ventana. Solo visibilidad y solo cuando
+   cambia (o cuando se fuerza). */
+static void sendPaperStatus(bool force) {
+	Motor *motor = Motor::getInstance();
+	const bool paperUpCut = motor->getPaperUpStatus() == Commodity::CUT;
+	const bool paperDownCut = motor->getPaperDownStatus() == Commodity::CUT;
+	const int state = (paperUpCut ? 1 : 0) | (paperDownCut ? 2 : 0);
+
+	if (!force && state == s_lastPaperState) {
+		return;
+	}
+	s_lastPaperState = state;
+
+	hmi_set_image_visible("imgPaperUpV", !paperUpCut);
+	hmi_set_image_visible("imgPaperUpX", paperUpCut);
+	hmi_set_image_visible("imgPaperDownV", !paperDownCut);
+	hmi_set_image_visible("imgPaperDownX", paperDownCut);
+}
+
+void Control::processMessage(unsigned char * message, size_t length, bool printable) {
+	(void)message;
+	(void)length;
+	(void)printable;
 
 	switch(hmi_msg.cmd) {
-		case HMI_CMD_ACK_SYS_BOOT_CMD: // Display has booted
+		case HMI_CMD_ACK_SYS_BOOT_CMD: // La HMI arrancó: queda en home_page
+			this->view = HOME;
+			s_view_known = true;
+			sendPaperStatus(true);
+			Stone_HMI_Get_Displayed_Win();
+			return;
+
+		case HMI_CMD_ACK_WINDOW_GET_WINDOW: // 0x2001: respuesta a get_displayed_window
+		case HMI_CMD_ACK_WINDOW_OPENED: // 0x2007: ventana abierta
+			updateViewFromPayload(this);
+			if (this->view == HOME) {
+				sendPaperStatus(true);
+			}
+			return;
+
+		case HMI_CMD_ACK_WIDGET_GET_XY: { // 0x0400: respuesta a get_xy
+			Serial.print("HMI GET_XY: ");
+			for (uint16_t i = 0; i < hmi_msg.len; i++) {
+				Serial.print((char)hmi_msg.data[i]);
+			}
+			Serial.println();
+			return;
+		}
+
+		case HMI_CMD_ACK_TEXT_SELECTOR_GET_VALUE: // 0x1081: spinner
+			handleSpinner(this);
+			return;
+
+		case HMI_CMD_ACK_RADIO_BUTTON_CLICK: // 0x1030: radio button seleccionado
+			if (payload_is("typeSelected1")) {
+				selectRoll(this, 0);
+			} else if (payload_is("typeSelected2")) {
+				selectRoll(this, 1);
+			} else if (payload_is("typeSelected3")) {
+				selectRoll(this, 2);
+			}
 			return;
 
 		case HMI_CMD_ACK_BUTTON_SYS:
 		case HMI_CMD_ACK_BUTTON_USER:
 			if (strncmp("btnConfig",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
 				Stone_HMI_Open_Win("configPage");
-				return;
 			}
-			if (strncmp("btnHome",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+			else if (strncmp("btnHome",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
 				Stone_HMI_Open_Win("home_page");
-				return;
 			}
-			if (strncmp("btnHistory",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+			else if (strncmp("btnHistory",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
 				Stone_HMI_Open_Win("historyPage");
-				return;
 			}
-			if (strncmp("btnLogo",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+			else if (strncmp("btnLogo",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
 				Stone_HMI_Open_Win("sslPage");
-				return;
 			}
+			/* Botones de marcha/parada con el API oficial de Stone. */
+			else if (strncmp("btnStart",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+				Motor::getInstance()->toggleStatus();
+			}
+			else if (strncmp("btnStop",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+				Motor::getInstance()->halt();
+				Motor::getInstance()->resetCurrentSpinsQuantity();
+				Stone_HMI_Set_Text("label", "lblSpinsCurrent", "0");
+				Stone_HMI_Set_Text("button", "btnStart", "Iniciar");
+				hmi_set_image_visible("imgStop", true);
+			}
+
+			/* La HMI está despierta durante el toque: aprovechamos para
+			   refrescar los indicadores de papel. */
+			if (!s_view_known) {
+				Stone_HMI_Get_Displayed_Win();
+			}
+			sendPaperStatus(false);
+			return;
+
+		default:
 			return;
 	}
 }

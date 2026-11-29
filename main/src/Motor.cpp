@@ -3,6 +3,9 @@
 #include <Adafruit_PCF8574.h>
 #include <Adafruit_PWMServoDriver.h>
 
+#include "Stone_HMI_Define.h"
+#include "hmi_helpers.hpp"
+
 Motor * Motor::motor = nullptr;
 
 Motor * Motor::getInstance() {
@@ -270,7 +273,8 @@ void Motor::run(void* data) {
 		}
 
 		// Test up paper and change it
-		if(!remoteControl.digitalRead(PIN_PAPER_UP)) {
+		// NOTA: lógica invertida temporalmente (sin sensores conectados).
+		if(remoteControl.digitalRead(PIN_PAPER_UP)) {
 			if(this->paperUpStatus != Commodity::PRESENT) {
 				this->paperUpStatus = Commodity::PRESENT;
 				Serial.print("Paper up present\n");
@@ -284,7 +288,8 @@ void Motor::run(void* data) {
 		}
 
 		// Test down paper and change it
-		if(!remoteControl.digitalRead(PIN_PAPER_DOWN)) {
+		// NOTA: lógica invertida temporalmente (sin sensores conectados).
+		if(remoteControl.digitalRead(PIN_PAPER_DOWN)) {
 			if(this->paperDownStatus != Commodity::PRESENT) {
 				this->paperDownStatus = Commodity::PRESENT;
 				Serial.print("Paper down present\n");
@@ -317,14 +322,12 @@ void Motor::run(void* data) {
 		if(this->currentSpinsQuantity >= this->maxSpinsQuantity) {
 			remoteControl.digitalWrite(PIN_MOTOR, HIGH);
 			this->stop(); // Stopped gracefully
-			/* Commented
-			this->control->messagesQueue.push(String("ST<{\"cmd_code\":\"set_visible\",\"type\":\"widget\",\"widget\":\"imgStop\",\"visible\":true}>ET"));
-			this->control->messagesQueue.push(String("ST<{\"cmd_code\":\"set_color\",\"type\":\"widget\",\"widget\":\"barProgress\",\"color_object\":\"fg_color\",\"color\":4278255104}>ET"));
-			this->control->messagesQueue.push(String("ST<{\"cmd_code\":\"set_value\",\"type\":\"progress_bar\",\"widget\":\"barProgress\",\"value\":100}>ET"));
-			this->control->messagesQueue.push(String("ST<{\"cmd_code\":\"set_text\",\"type\":\"button\",\"widget\":\"btnStart\",\"text\":\"Iniciar\"}>ET"));
-			//~ this->control->messagesQueue.push(String("ST<{\"cmd_code\":\"set_text\",\"type\":\"button\",\"widget\":\"btnStop\",\"text\":\"Nuevo\"}>ET"));
-			this->control->messagesQueue.push(String("ST<{\"cmd_code\":\"set_text\",\"type\":\"label\",\"widget\":\"lblSpinsCurrent\",\"text\":\"" + String(this->getCurrentSpinsQuantity()) + String("\"}>ET")));
-			*/
+			Stone_HMI_Set_Visible("imgStop", true);
+			Stone_HMI_Set_Color("barProgress", "fg_color", 4278255104ULL);
+			hmi_set_progress("barProgress", 100);
+			Stone_HMI_Set_Text("button", "btnStart", "Iniciar");
+			String spinsText(this->getCurrentSpinsQuantity());
+			Stone_HMI_Set_Text("label", "lblSpinsCurrent", spinsText.c_str());
 		}
 	}
 }

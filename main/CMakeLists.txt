@@ -6,6 +6,7 @@ idf_component_register(
         "src/Motor.cpp"
         "src/Watcher.cpp"
         "src/Thread.cpp"
+        "src/hmi_helpers.cpp"
     INCLUDE_DIRS "include"
     REQUIRES arduino_compat stone esp_timer driver nvs_flash
 )

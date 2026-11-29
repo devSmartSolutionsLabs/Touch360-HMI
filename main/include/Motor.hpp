@@ -32,7 +32,7 @@ class Motor : public Thread {
 
 		volatile int maxAngularVelocity;
 		volatile int angularVelocity;
-		unsigned int maxSpinsQuantity;
+		volatile unsigned int maxSpinsQuantity;
 		volatile unsigned int currentSpinsQuantity;
 		volatile Status status;
 

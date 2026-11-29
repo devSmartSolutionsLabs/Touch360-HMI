@@ -1,0 +1,12 @@
+#ifndef HMI_HELPERS_HPP
+#define HMI_HELPERS_HPP
+
+/*
+ * set_visible se envía con type:"widget" (manual V2.5RC, sección 3.2).
+ * Se centraliza aquí para poder registrar el TX durante la depuración.
+ */
+
+bool hmi_set_image_visible(const char *widget, bool visible);
+bool hmi_set_progress(const char *widget, int percent);
+
+#endif
