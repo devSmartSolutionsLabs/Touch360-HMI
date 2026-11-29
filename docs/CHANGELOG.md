@@ -1,5 +1,17 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Fase 4: OTA desde GitHub
+
+- La web permite configurar `owner/repo` en NVS (`ota/repo`).
+- “Buscar actualización” descarga
+  `https://github.com/<repo>/releases/latest/download/version.txt` por HTTPS
+  (bundle de certificados) y lo compara con `PROJECT_VER`.
+- “Instalar” descarga `touch360_hmi.bin` del mismo release con
+  `esp_https_ota`, muestra progreso y reinicia.
+- Solo se permite en IDLE o COMPLETED; en otros estados responde error.
+- Rollback habilitado; `app_main` marca la app válida al arrancar.
+- Binario con WiFi+web+OTA: ~1,09 MB (38 % libre del slot de 1,75 MB).
+
 ## 2026-11-29 — Fase 3: servidor web de configuración
 
 - Servidor HTTP siempre activo en el puerto 80 (AP o STA).

@@ -1,5 +1,6 @@
 #include "esp_err.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "network.hpp"
@@ -23,6 +24,7 @@ extern "C" void app_main(void) {
     network_init();
     web_server_start();
     setup();
+    esp_ota_mark_app_valid_cancel_rollback();
 
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(1000));
