@@ -1,5 +1,10 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Título web
+
+- El título de la página y la cabecera pasan a **“Bobinadora Automatica”**
+  (antes “Bobinadora Touch360”). También el pie de página.
+
 ## 2026-11-29 — Interfaz web renovada
 
 - Rediseño oscuro: fondo con degradado, tarjetas, tipografía limpia y acentos

@@ -255,7 +255,7 @@ static const char *INDEX_HTML = R"PAGE(
 <html lang="es"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bobinadora Touch360</title>
+<title>Bobinadora Automatica</title>
 <style>
 :root{--bg:#0b1220;--card:#121c2e;--line:#22314a;--accent:#22d3ee;--accent2:#0ea5e9;--text:#e5edf7;--muted:#93a4bd;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444}
 *{box-sizing:border-box}
@@ -297,7 +297,7 @@ a{color:var(--accent)}
 footer{text-align:center;color:#5d718f;font-size:.72rem;margin-top:18px}
 </style></head>
 <body><div class="wrap">
-<header><h1>Bobinadora <em>Touch360</em></h1><div class="badge" id="ver">v--</div></header>
+<header><h1>Bobinadora <em>Automatica</em></h1><div class="badge" id="ver">v--</div></header>
 
 <section class="card"><h2>WiFi</h2>
 <label>Red</label><input id="ssid" placeholder="Nombre de la red" autocomplete="off">
@@ -322,7 +322,7 @@ footer{text-align:center;color:#5d718f;font-size:.72rem;margin-top:18px}
 </div>
 <div class="row"><button onclick="window.open('/logs')">Ver logs criticos</button></div></section>
 
-<footer>Bobinadora Touch360 &middot; ESP32 + HMI STONE</footer>
+<footer>Bobinadora Automatica &middot; ESP32 + HMI STONE</footer>
 </div>
 <script>
 var S = {};
