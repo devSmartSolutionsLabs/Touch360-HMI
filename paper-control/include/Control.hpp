@@ -2,9 +2,12 @@
 #define CONTROL_INC
 
 #include "Status.hpp"
-#include "Queue.h"
 
 #include <Preferences.h>
+
+#ifndef APPLICATION_SERIAL_BUFFER_SIZE
+#define APPLICATION_SERIAL_BUFFER_SIZE 512
+#endif
 
 enum GloogerEvent {
 	LOG,
@@ -20,7 +23,6 @@ struct Gloog {
 
 struct Roll {
 	unsigned int maxSpinsQuantity;
-	Queue<unsigned int> history;
 	String name;
 	Preferences preferences;
 };
@@ -35,11 +37,6 @@ class Control {
 		Preferences preferences;
 
 	public:
-		enum DisplayStatus {
-			SENDING,
-			RECEIVING
-		};
-
 		enum View {
 			HOME,
 			CONFIGURATION,
@@ -53,26 +50,14 @@ class Control {
 		void operator=(const Control &) = delete;
 
 		/**
-		 * Queue as display instructions buffer.
+		 * To set things for UART buffer and callbacks.
 		 */
-		Queue<String> messagesQueue;
+		void beginSerialPort(HardwareSerial& serial, unsigned long baud = 115200, uint32_t config = SERIAL_8N1, int8_t rxPin = -1, int8_t txPin = -1);
 
 		/**
-		 * Queue to Glooger.
+		 * Make something with message after receiving it via serial port.
 		 */
-		Queue<Gloog> gloogerQueue;
-
-		/**
-		 * Set instruction type for sending in display.
-		 */
-		void setDisplaySending();
-
-		/**
-		 * Set instruction type for receiving in display.
-		 */
-		void setDisplayReceiving();
-
-		DisplayStatus getDisplayStatus() const;
+		void processMessage(unsigned char * message, size_t length, bool printable);
 
 		void setRollQuantity(unsigned int typeIndex, unsigned int position, unsigned int value);
 
@@ -85,15 +70,6 @@ class Control {
 		void saveMaxVelocity(int maxVelocity);
 
 		int getMaxVelocity();
-
-		// Set and save credentials of network
-		void setNetworkPassword(String networkPassword);
-		void setNetworkSsid(String networkSsid);
-
-		void addGloog(GloogerEvent event, Status status, unsigned int data = 0);
-
-	private:
-		DisplayStatus displayStatus;
 };
 
 #endif

@@ -1,9 +1,3 @@
 # PlatformIO Visual Studio Code
 paper-control/.pio
 paper-control/.vscode
-
-# ESP-IDF
-build/
-sdkconfig
-sdkconfig.old
-managed_components/

@@ -1,19 +1,86 @@
 #include "Control.hpp"
-#include "Network.hpp"
 
-#include "private.hpp"
+#include "Stone_HMI_Define.h"
+
+extern HMI_ProtocolMsg hmi_msg;
 
 Control * Control::control = nullptr;
 
 Control * Control::getInstance() {
 	if(control == nullptr) {
 		control = new Control();
+		control->beginSerialPort(Serial2, 115200, SERIAL_8N1, 5, 14);
 	}
 
 	return control;
 }
 
-Control::Control() : displayStatus(RECEIVING), messagesQueue(25), gloogerQueue(200), view(HOME) {
+void Control::beginSerialPort(HardwareSerial& serial, unsigned long baud, uint32_t config, int8_t rxPin, int8_t txPin) {
+	serial.setRxBufferSize(APPLICATION_SERIAL_BUFFER_SIZE);
+	serial.begin(baud, config, rxPin, txPin);
+	serial.onReceive([&]() {
+		static unsigned char buffer[APPLICATION_SERIAL_BUFFER_SIZE] = {0};
+		static unsigned int bufferCharPosition = 0;
+		static unsigned char c;
+
+		while (serial.available() > 0) {
+			c = (unsigned char) serial.read();
+			buffer[bufferCharPosition] = c; // append each character
+			bufferCharPosition++; // next character position
+
+			// process and reset if buffer is full
+			if (bufferCharPosition >= APPLICATION_SERIAL_BUFFER_SIZE) {
+				if (Uart_HMI_Data_Analysis(buffer, bufferCharPosition)) {
+					this->processMessage(nullptr, (size_t) 0, false);
+				}
+			}
+		}
+
+		// process data ramaining
+		if (bufferCharPosition > 0) {
+			if (Uart_HMI_Data_Analysis(buffer, bufferCharPosition)) {
+				this->processMessage(nullptr, (size_t) 0, false);
+			}
+		}
+		bufferCharPosition = 0;
+	});
+}
+
+void Control::processMessage(unsigned char * message, size_t length, bool printable) {
+	Serial.printf("CMD: %04X\n", hmi_msg.cmd);
+
+	Serial.print("data: ");
+	for (uint16_t i = 0; i < hmi_msg.len; i++) { // print payload
+		Serial.print((char) hmi_msg.data[i]);
+	}
+
+	switch(hmi_msg.cmd) {
+		case HMI_CMD_ACK_SYS_BOOT_CMD: // Display has booted
+			return;
+
+		case HMI_CMD_ACK_BUTTON_SYS:
+		case HMI_CMD_ACK_BUTTON_USER:
+			if (strncmp("btnConfig",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+				Stone_HMI_Open_Win("configPage");
+				return;
+			}
+			if (strncmp("btnHome",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+				Stone_HMI_Open_Win("home_page");
+				return;
+			}
+			if (strncmp("btnHistory",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+				Stone_HMI_Open_Win("historyPage");
+				return;
+			}
+			if (strncmp("btnLogo",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+				Stone_HMI_Open_Win("sslPage");
+				return;
+			}
+			return;
+	}
+}
+
+Control::Control() : view(HOME) {
 	unsigned int rollIndex = (sizeof(this->rolls) / sizeof(*this->rolls));
 	char strRoll[5];
 	while(rollIndex--) {
@@ -24,33 +91,6 @@ Control::Control() : displayStatus(RECEIVING), messagesQueue(25), gloogerQueue(2
 	}
 
 	this->preferences.begin("global", false);
-
-	Network::SSID = this->preferences.getString("netSsid", PRIVATE_NETWORK_SSID);
-	Network::PASSWORD = this->preferences.getString("netPassword", PRIVATE_NETWORK_PASSWORD);
-
-	Network::getInstance()->connect();
-}
-
-void Control::setDisplaySending() {
-	this->displayStatus = Control::SENDING;
-
-	// For receiving always pins are high
-	digitalWrite(25, HIGH);
-	digitalWrite(26, HIGH);
-	digitalWrite(27, HIGH);
-}
-
-void Control::setDisplayReceiving() {
-	this->displayStatus = Control::RECEIVING;
-
-	// For receiving always pins are low
-	digitalWrite(25, LOW);
-	digitalWrite(26, LOW);
-	digitalWrite(27, LOW);
-}
-
-Control::DisplayStatus Control::getDisplayStatus() const {
-	return this->displayStatus;
 }
 
 void Control::setRollQuantity(unsigned int typeIndex, unsigned int position, unsigned int newValue) {
@@ -96,40 +136,4 @@ void Control::saveMaxVelocity(int maxVelocity) {
 
 int Control::getMaxVelocity() {
 	return this->preferences.getInt("maxVelocity", 0);
-}
-
-void Control::setNetworkPassword(String networkPassword) {
-	Network::PASSWORD = networkPassword;
-
-	this->preferences.putString("netSsid", networkPassword);
-}
-
-void Control::setNetworkSsid(String networkSsid) {
-	Network::SSID = networkSsid;
-
-	this->preferences.putString("netSsid", networkSsid);
-}
-
-void Control::addGloog(GloogerEvent event, Status status, unsigned int data) {
-	if(WiFi.status() != WL_CONNECTED) {
-		// We lose this log
-		return;
-	}
-
-	Gloog log;
-	log.type = event;
-	log.status = status;
-	log.data = data;
-
-	time_t now;
-	struct tm timeinfo;
-	if(!getLocalTime(&timeinfo)) {
-		Serial.println("Failed to obtain time");
-		log.unixtime = 0;
-	}
-	else {
-		time(&log.unixtime);
-	}
-
-	this->gloogerQueue.push(log);
 }

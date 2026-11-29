@@ -1,9 +1,7 @@
-#include "Display.hpp"
 #include "Control.hpp"
 #include "Motor.hpp"
 #include "Watcher.hpp"
 #include "Status.hpp"
-#include "Glooger.hpp"
 
 Motor * motor;
 
@@ -27,14 +25,8 @@ void setup() {
 
 	motor = Motor::getInstance();
 
-	Display * display = new Display("hmi");
-	display->start();
-
 	Watcher * watcher = new Watcher("wtc");
 	watcher->start();
-
-	Glooger * glooger = new Glooger("ggl");
-	glooger->start();
 }
 
 TickType_t xDelay = 1 / portTICK_PERIOD_MS;
