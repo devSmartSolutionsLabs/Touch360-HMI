@@ -1,5 +1,16 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Parar en COMPLETED vuelve a IDLE
+
+- En estado COMPLETED (“finish”), el botón **Parar** (`btnStop`) ahora vuelve a
+  **IDLE** y reinicia el contador de vueltas actuales a 0.
+- Se limpian `spinsAtStop` y `stopReason`; `maxSpinsQuantity` (objetivo del
+  rollo) no se modifica.
+- `btnStart` pasa de “Reiniciar” a “Iniciar”; la barra y el contador vuelven a 0.
+- Nuevo evento de log `COMPLETED->IDLE`.
+- Sin cambios en el resto de estados: en RUNNING/PAUSED sigue yendo a STOPPED;
+  en IDLE/STOPPED/TEST no hace nada.
+
 ## 2026-11-29 — Radios y spinners siempre coherentes por rollo
 
 - **Bug corregido**: editar los spinners de un rollo no seleccionado ya no

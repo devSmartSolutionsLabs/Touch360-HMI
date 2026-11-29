@@ -184,6 +184,17 @@ void Motor::restart() {
 }
 
 void Motor::stopByOperator() {
+	if(this->state == MachineState::COMPLETED) {
+		/* En “finish”, Parar vuelve a IDLE reiniciando el contador. */
+		this->currentSpinsQuantity = 0;
+		this->spinsAtStop = 0;
+		this->stopReason = StopReason::NONE;
+		this->angularVelocity = 0;
+		this->refSpeed = 0.0f;
+		this->state = MachineState::IDLE;
+		log_event("COMPLETED->IDLE");
+		return;
+	}
 	if(this->state == MachineState::RUNNING ||
 	   this->state == MachineState::PAUSED) {
 		this->goStopped(StopReason::OPERATOR);
