@@ -1,4 +1,5 @@
 #include "Control.hpp"
+#include "Motor.hpp"
 
 #include "Stone_HMI_Define.h"
 
@@ -76,6 +77,21 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 				Stone_HMI_Open_Win("sslPage");
 				return;
 			}
+
+			/* Buttons for control working (play/pause/stop) */
+			if (strncmp("btnStart",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+				Motor::getInstance()->toggleStatus();
+				return;
+			}
+			if (strncmp("btnStop",(const char*) hmi_msg.data, hmi_msg.len - 3) == 0) {
+				Motor::getInstance()->halt();
+				Motor::getInstance()->resetCurrentSpinsQuantity();
+				Stone_HMI_Set_Text("label", "lblSpinsCurrent", "0");
+				Stone_HMI_Set_Text("button", "btnStart", "Iniciar");
+				Stone_HMI_Set_Visible("imgStop", true);
+				return;
+			}
+
 			return;
 	}
 }
