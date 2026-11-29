@@ -430,9 +430,123 @@ refresh();
 /* ------------------------------------------------------------------ */
 /* Handlers                                                            */
 /* ------------------------------------------------------------------ */
+static const char *LOGS_HTML = R"LOGS(
+<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Logs - Bobinadora Automatica</title>
+<style>
+:root{--line:#22314a;--accent:#22d3ee;--accent2:#0ea5e9;--text:#e5edf7;--muted:#93a4bd}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:24px 16px 40px;font-family:system-ui,"Segoe UI",Roboto,Arial,sans-serif;color:var(--text);background:radial-gradient(1100px 550px at 15% -10%,#12304d 0%,#0b1220 55%,#070c15 100%)}
+.wrap{max-width:860px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+h1{font-size:1.35rem;margin:0;font-weight:700}
+h1 em{font-style:normal;color:var(--accent)}
+.badge{padding:5px 11px;border-radius:999px;background:#082f3a;border:1px solid #0e7490;color:var(--accent);font-size:.78rem;font-weight:600}
+.card{background:linear-gradient(180deg,rgba(24,36,56,.96),rgba(13,21,35,.96));border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+button{flex:1;min-width:130px;padding:11px 14px;border-radius:10px;border:1px solid #2f4463;background:#17243a;color:var(--text);font-weight:600;font-size:.9rem;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:linear-gradient(90deg,var(--accent2),var(--accent));border:0;color:#04131c}
+.list{border:1px solid var(--line);border-radius:10px;background:#0a1322;overflow:auto;max-height:70vh}
+.log{display:grid;grid-template-columns:150px 1.2fr 1fr;gap:10px;padding:10px 13px;border-bottom:1px solid #1b2a42;font-size:.86rem;align-items:center}
+.log:last-child{border-bottom:0}
+.log:nth-child(odd){background:rgba(255,255,255,.015)}
+.t{color:var(--muted);font-variant-numeric:tabular-nums;font-size:.78rem}
+.n{font-weight:600}
+.d{color:var(--muted);word-break:break-all}
+.empty{padding:24px;text-align:center;color:var(--muted)}
+a{color:var(--accent)}
+@media(max-width:560px){.log{grid-template-columns:1fr;gap:2px}}
+</style></head>
+<body><div class="wrap">
+<header><h1>Logs <em>criticos</em></h1><div class="badge" id="count">0 eventos</div></header>
+<section class="card">
+<div class="row">
+<button class="primary" onclick="load()">Actualizar</button>
+<button onclick="window.open('/logs/raw')">Descargar texto</button>
+<button onclick="location.href='/'">Volver</button>
+</div>
+<div class="list" id="list"></div>
+</section>
+</div>
+<script>
+var NAMES = {
+  BOOT: 'Equipo iniciado',
+  START: 'Inicio de produccion',
+  PAUSE: 'Pausa',
+  RESUME: 'Reanudacion',
+  STOP: 'Parada por Stop',
+  COMPLETED: 'Ciclo completado',
+  'ACK->IDLE': 'Reconocido, vuelve a IDLE',
+  TEST_ON: 'Modo test activado',
+  TEST_OFF: 'Modo test desactivado',
+  RESTART: 'Reinicio de ciclo',
+  START_REJECTED: 'Inicio rechazado',
+  PAPER_CUT: 'Corte de papel'
+};
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function describe(line) {
+  var i = line.indexOf('] ');
+  if (i < 0) return null;
+  var time = line.slice(1, i);
+  var rest = line.slice(i + 2);
+  var sp = rest.indexOf(' ');
+  var code = sp < 0 ? rest : rest.slice(0, sp);
+  var detail = sp < 0 ? '' : rest.slice(sp + 1);
+  var name = NAMES[code] || code;
+  if (code === 'START_REJECTED') {
+    name = detail.indexOf('paper') >= 0 ? 'Inicio rechazado: falta papel'
+                                        : 'Inicio rechazado: sin vueltas';
+  } else if (code === 'PAPER_CUT') {
+    name = detail.indexOf('up') >= 0 ? 'Corte de papel superior'
+                                     : 'Corte de papel inferior';
+  }
+  return {time: time, name: name, detail: detail};
+}
+async function load() {
+  try {
+    var r = await fetch('/logs/raw');
+    var text = await r.text();
+    var lines = text.split('\n').filter(function(x) { return x.charAt(0) === '['; });
+    lines.reverse();
+    var box = document.getElementById('list');
+    box.innerHTML = '';
+    document.getElementById('count').textContent = lines.length + ' eventos';
+    if (!lines.length) {
+      box.innerHTML = '<div class="empty">Sin registros todavia</div>';
+      return;
+    }
+    lines.forEach(function(line) {
+      var e = describe(line);
+      if (!e) return;
+      var row = document.createElement('div');
+      row.className = 'log';
+      row.innerHTML = '<span class="t">' + esc(e.time) + '</span>' +
+        '<span class="n">' + esc(e.name) + '</span>' +
+        '<span class="d">' + esc(e.detail) + '</span>';
+      box.appendChild(row);
+    });
+  } catch (e) {}
+}
+setInterval(load, 10000);
+load();
+</script>
+</body></html>
+)LOGS";
+
 static esp_err_t index_handler(httpd_req_t *request) {
     httpd_resp_set_type(request, "text/html");
     return httpd_resp_send(request, INDEX_HTML, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t logs_handler(httpd_req_t *request) {
+    httpd_resp_set_type(request, "text/html");
+    return httpd_resp_send(request, LOGS_HTML, HTTPD_RESP_USE_STRLEN);
 }
 
 static esp_err_t status_handler(httpd_req_t *request) {
@@ -518,7 +632,7 @@ static esp_err_t reset_handler(httpd_req_t *request) {
     return ESP_OK;
 }
 
-static esp_err_t logs_handler(httpd_req_t *request) {
+static esp_err_t logs_raw_handler(httpd_req_t *request) {
     const size_t max_length = 8192;
     char *buffer = (char *)malloc(max_length + 1);
     if (buffer == nullptr) {
@@ -678,6 +792,8 @@ esp_err_t web_server_start(void) {
     const httpd_uri_t update_uri = {"/update", HTTP_POST, update_handler,
                                     nullptr};
     const httpd_uri_t logs_uri = {"/logs", HTTP_GET, logs_handler, nullptr};
+    const httpd_uri_t logs_raw_uri = {"/logs/raw", HTTP_GET,
+                                      logs_raw_handler, nullptr};
 
     httpd_register_uri_handler(server, &index_uri);
     httpd_register_uri_handler(server, &status_uri);
@@ -688,6 +804,7 @@ esp_err_t web_server_start(void) {
     httpd_register_uri_handler(server, &check_uri);
     httpd_register_uri_handler(server, &update_uri);
     httpd_register_uri_handler(server, &logs_uri);
+    httpd_register_uri_handler(server, &logs_raw_uri);
 
     ESP_LOGI(TAG, "Servidor web iniciado en el puerto 80");
     return ESP_OK;

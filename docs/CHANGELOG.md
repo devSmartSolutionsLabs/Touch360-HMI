@@ -1,5 +1,13 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Visor de logs en la web
+
+- `/logs` muestra los eventos críticos en una tabla ordenada (más reciente
+  primero) con hora, descripción en español y detalle (vueltas, velocidad…).
+- Descripciones: BOOT, START, START_REJECTED, PAUSE, RESUME, STOP,
+  PAPER_CUT (superior/inferior), COMPLETED, ACK->IDLE, TEST_ON/OFF, RESTART.
+- Botón “Descargar texto” (`/logs/raw`) y refresco automático cada 10 s.
+
 ## 2026-11-29 — Título web
 
 - El título de la página y la cabecera pasan a **“Bobinadora Automatica”**
