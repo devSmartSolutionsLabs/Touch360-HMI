@@ -8,8 +8,9 @@ idf_component_register(
         "src/Thread.cpp"
         "src/hmi_helpers.cpp"
         "src/network.cpp"
+        "src/web_server.cpp"
     INCLUDE_DIRS "include"
-    REQUIRES arduino_compat stone esp_timer driver nvs_flash esp_wifi esp_netif esp_event lwip
+    REQUIRES arduino_compat stone esp_timer driver nvs_flash esp_wifi esp_netif esp_event lwip esp_http_server esp_app_format
 )
 
 # Código heredado de la rama Arduino: sus warnings no deben romper el build.

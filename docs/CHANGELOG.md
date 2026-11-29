@@ -1,5 +1,15 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Fase 3: servidor web de configuración
+
+- Servidor HTTP siempre activo en el puerto 80 (AP o STA).
+- Página `/` con formulario WiFi (SSID, contraseña), botón de escaneo y estado.
+- `/scan` devuelve las redes visibles (SSID, RSSI, seguridad).
+- `/connect` guarda las credenciales en NVS y reconecta en STA.
+- `/wifi/reset` borra las credenciales y reinicia en modo AP.
+- `/status` devuelve modo, IP, SSID, versión de firmware y estado de máquina.
+- Binario: ~932 KB (48 % libre en el slot de 1,75 MB).
+
 ## 2026-11-29 — Fase 2: WiFi AP/STA
 
 - Módulo `network` con WiFi STA/AP y credenciales en NVS (`wifi/ssid`,
