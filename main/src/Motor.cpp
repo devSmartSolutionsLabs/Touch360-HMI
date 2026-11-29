@@ -39,7 +39,7 @@ Motor::Motor(const char * name)
 	  piIntegral(0.0f),
 	  vPeak(0.0f),
 	  kp(50.0f),
-	  ki(10.0f),
+	  ki(25.0f),
 	  kd(2.0f),
 	  vMin(0.3f),
 	  vMaxScale(3.0f),
@@ -325,7 +325,7 @@ void Motor::loadControlGains() {
 	nvs_get_u32(handle, "ver", &version);
 	if(version < 2) {
 		this->kp = 50.0f;
-		this->ki = 10.0f;
+		this->ki = 25.0f;
 		this->kd = 2.0f;
 		this->vMin = 0.3f;
 		this->vMaxScale = 3.0f;
@@ -339,7 +339,7 @@ void Motor::loadControlGains() {
 		            (uint32_t)(this->vMaxScale * 1000.0f + 0.5f));
 		nvs_set_u32(handle, "accel_x1000",
 		            (uint32_t)(this->accel * 1000.0f + 0.5f));
-		nvs_set_u32(handle, "ver", 2);
+		nvs_set_u32(handle, "ver", 3);
 		nvs_commit(handle);
 		nvs_close(handle);
 		return;
@@ -362,6 +362,17 @@ void Motor::loadControlGains() {
 	}
 	if(nvs_get_u32(handle, "accel_x1000", &value) == ESP_OK) {
 		this->accel = value / 1000.0f;
+	}
+
+	/* Migración v3: Ki=10 era demasiado lento para corregir el desvío del
+	 * VFD. Subimos solo el Ki si venía del valor por defecto antiguo. */
+	if(version < 3) {
+		if(this->ki < 20.0f) {
+			this->ki = 25.0f;
+		}
+		nvs_set_u32(handle, "ki_x100", (uint32_t)(this->ki * 100.0f + 0.5f));
+		nvs_set_u32(handle, "ver", 3);
+		nvs_commit(handle);
 	}
 	nvs_close(handle);
 }
@@ -416,6 +427,8 @@ void Motor::updateSpeedLoop(float dt) {
 
 	const float a = this->accel;
 	const float vmax = this->maxAngularVelocity * this->vMaxScale / 1200.0f;
+	/* Feedforward coherente con la escala: 1200 unidades = vMaxScale rev/s. */
+	const float ffGain = 1200.0f / this->vMaxScale;
 	const float crawl = (this->vMin < vmax) ? this->vMin : vmax;
 	const float remaining =
 	    (float)this->maxSpinsQuantity - (float)this->currentSpinsQuantity;
@@ -476,7 +489,7 @@ void Motor::updateSpeedLoop(float dt) {
 	this->derivFiltered = 0.8f * this->derivFiltered + 0.2f * deriv;
 	this->lastMeas = this->measSpeed;
 
-	float output = 400.0f * this->refSpeed + this->kp * error +
+	float output = ffGain * this->refSpeed + this->kp * error +
 	               this->ki * this->piIntegral + this->kd * this->derivFiltered;
 
 	/* Empujón de arranque rampeado hasta el primer pulso. */

@@ -1,5 +1,19 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Feedforward con escala real y Ki más rápido
+
+- **Bug corregido**: el feedforward estaba fijo en `400` unidades por rev/s
+  aunque `v_max` es configurable. Ahora usa `1200 / v_max`, de modo que si la
+  web fija el 100 % en otra velocidad el feedforward sigue siendo correcto.
+  Antes, con `v_max ≠ 3`, el motor iba por encima de la referencia (típico
+  desvío de ~1 rev/s a alta velocidad).
+- **Ki por defecto 10 → 25** para que el integrador corrija el desvío real del
+  VFD en segundos en lugar de ~40 s.
+- Migración `ctrl/ver = 3`: solo se actualiza el Ki si venía del valor antiguo
+  por defecto (< 20); se respetan las ganancias y la `v_max` calibradas.
+- Nota de calibración: conviene ajustar `v_max` en la web al valor real de
+  rev/s a 1200 unidades para que slider y feedforward coincidan.
+
 ## 2026-11-29 — PID, arranque suave y velocidad máxima configurable
 
 - El lazo pasa de PI a **PID** con derivada sobre la medición (sin *derivative
