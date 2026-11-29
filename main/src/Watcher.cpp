@@ -76,9 +76,10 @@ void Watcher::run(void *data) {
         const unsigned int current = motor->getCurrentSpinsQuantity();
         const unsigned int maxSpins = motor->getMaxSpinsQuantity();
 
-        /* Radios bloqueados en RUNNING y STOPPED. */
+        /* Radios bloqueados en RUNNING, PAUSED y STOPPED. */
         const bool radioEnabled =
             !(state == MachineState::RUNNING ||
+              state == MachineState::PAUSED ||
               state == MachineState::STOPPED);
         if (!initialized || (int)radioEnabled != lastRadioEnabled) {
             Stone_HMI_Set_Enable("typeSelected1", radioEnabled);

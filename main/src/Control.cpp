@@ -248,6 +248,8 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 				    Motor::getInstance()->getState() ==
 				        MachineState::RUNNING ||
 				    Motor::getInstance()->getState() ==
+				        MachineState::PAUSED ||
+				    Motor::getInstance()->getState() ==
 				        MachineState::STOPPED;
 				Stone_HMI_Set_Enable("typeSelected1", !locked);
 				Stone_HMI_Set_Enable("typeSelected2", !locked);
@@ -320,10 +322,12 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 			return;
 
 		case HMI_CMD_ACK_RADIO_BUTTON_CLICK: // 0x1030: radio button seleccionado
-			/* En RUNNING/STOPPED los radios están bloqueados: ignorar el
-			   cambio y reafirmar la selección y el bloqueo. */
+			/* En RUNNING/PAUSED/STOPPED los radios están bloqueados: ignorar
+			   el cambio y reafirmar la selección y el bloqueo. */
 			if (Motor::getInstance()->getState() ==
 			        MachineState::RUNNING ||
+			    Motor::getInstance()->getState() ==
+			        MachineState::PAUSED ||
 			    Motor::getInstance()->getState() ==
 			        MachineState::STOPPED) {
 				applyRadioToHmi(s_selectedRoll);
