@@ -1,5 +1,21 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Prueba CAN (Fase 1) RAIDI-8 ↔ ENV-SENS
+
+- Se añade `can-test/`, con proyectos ESP-IDF 6.1 independientes (target
+  `esp32s3`) que no afectan al build de Touch360:
+  - `components/can_link`: driver común sobre el TWAI interno del ESP32-S3
+    (API nueva `esp_twai_onchip.h`), cola RX por ISR, contadores y recuperación
+    de bus-off.
+  - `raid-i8`: envía `0x123` cada 500 ms por TX=GPIO18/RX=GPIO17 y muestra lo
+    recibido y el estado de la red.
+  - `env-sens`: recibe `0x123` por TX=GPIO43/RX=GPIO44 (UART0) y responde
+    `0x124`; la consola por UART0 se pierde a propósito.
+- Bitrate 250 kbps, transceptor TJA1050 a 3.3 V, 120 Ω en ambos extremos.
+- Documentación de cableado y diagnóstico en `can-test/README.md`.
+- Ambos proyectos compilan (`idf.py build`). **Pendiente de flashear** cuando
+  las dos placas estén conectadas (solo hay COM5, que es el Touch360).
+
 ## 2026-11-29 — Documentación del protocolo HMI
 
 - Se añade `docs/stone_instruction_v25.txt` (referencia del protocolo STONE).
