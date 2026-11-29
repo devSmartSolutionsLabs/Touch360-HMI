@@ -1,5 +1,17 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Fase 1: particiones OTA y versión
+
+- Nueva tabla de particiones de 4 MB:
+  - `nvs` 24 KB, `otadata` 8 KB, `phy_init` 4 KB
+  - `ota_0` y `ota_1` de 1,75 MB cada una
+  - `storage` de 384 KB para logs
+- `PROJECT_VER = "1.0.0"` para comparar con el release de GitHub.
+- `sdkconfig.defaults`: rollback habilitado, bundle de certificados TLS y
+  OTA por HTTPS; sin HTTP inseguro.
+- Se borró la NVS y se flasheó completo (`erase-flash` + `flash`) por el
+  cambio de tabla.
+
 ## 2026-11-29 — Bloqueo de spinners y slider por estado
 
 - Spinners (`spinner11..34`): deshabilitados en RUNNING, PAUSED y STOPPED;
