@@ -321,7 +321,10 @@ footer{text-align:center;color:#5d718f;font-size:.72rem;margin-top:18px}
 </div>
 <label>Kp</label><input id="kp" type="number" step="0.1">
 <label>Ki</label><input id="ki" type="number" step="0.1">
+<label>Kd</label><input id="kd" type="number" step="0.1">
 <label>Velocidad minima (rev/s)</label><input id="vmin" type="number" step="0.05">
+<label>Velocidad maxima 100% (rev/s)</label><input id="vmax" type="number" step="0.1">
+<label>Aceleracion (rev/s2)</label><input id="accel" type="number" step="0.05">
 <div class="row"><button class="primary" onclick="saveCtrl()">Guardar control</button></div>
 <div class="msg" id="ctrlmsg"></div>
 </section>
@@ -364,7 +367,10 @@ async function refresh() {
       el('vout').textContent = j.ctrl.out || 0;
       if (document.activeElement !== el('kp')) el('kp').value = j.ctrl.kp;
       if (document.activeElement !== el('ki')) el('ki').value = j.ctrl.ki;
+      if (document.activeElement !== el('kd')) el('kd').value = j.ctrl.kd;
       if (document.activeElement !== el('vmin')) el('vmin').value = j.ctrl.vmin;
+      if (document.activeElement !== el('vmax')) el('vmax').value = j.ctrl.vmax;
+      if (document.activeElement !== el('accel')) el('accel').value = j.ctrl.accel;
     }
     el('install').disabled = !(j.update && j.ota && j.ota.state === 0 &&
       (j.state === 'IDLE' || j.state === 'COMPLETED'));
@@ -449,7 +455,10 @@ async function saveCtrl() {
       headers: {'Content-Type': 'application/x-www-form-urlencoded'},
       body: 'kp=' + encodeURIComponent(el('kp').value) +
             '&ki=' + encodeURIComponent(el('ki').value) +
-            '&vmin=' + encodeURIComponent(el('vmin').value)
+            '&kd=' + encodeURIComponent(el('kd').value) +
+            '&vmin=' + encodeURIComponent(el('vmin').value) +
+            '&vmax=' + encodeURIComponent(el('vmax').value) +
+            '&accel=' + encodeURIComponent(el('accel').value)
     });
     msg('ctrlmsg', await r.text());
     refresh();
@@ -594,7 +603,7 @@ static esp_err_t logs_handler(httpd_req_t *request) {
 }
 
 static esp_err_t ctrl_handler(httpd_req_t *request) {
-    char body[160] = {};
+    char body[256] = {};
     const int received = httpd_req_recv(request, body, sizeof(body) - 1);
     if (received <= 0) {
         return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST,
@@ -604,10 +613,16 @@ static esp_err_t ctrl_handler(httpd_req_t *request) {
 
     char kp_text[16] = {};
     char ki_text[16] = {};
+    char kd_text[16] = {};
     char vmin_text[16] = {};
+    char vmax_text[16] = {};
+    char accel_text[16] = {};
     float kp = Motor::getInstance()->getKp();
     float ki = Motor::getInstance()->getKi();
+    float kd = Motor::getInstance()->getKd();
     float vmin = Motor::getInstance()->getMinSpeed();
+    float vmax = Motor::getInstance()->getMaxSpeed();
+    float accel = Motor::getInstance()->getAccel();
 
     if (form_value(body, "kp", kp_text, sizeof(kp_text))) {
         kp = strtof(kp_text, nullptr);
@@ -615,16 +630,26 @@ static esp_err_t ctrl_handler(httpd_req_t *request) {
     if (form_value(body, "ki", ki_text, sizeof(ki_text))) {
         ki = strtof(ki_text, nullptr);
     }
+    if (form_value(body, "kd", kd_text, sizeof(kd_text))) {
+        kd = strtof(kd_text, nullptr);
+    }
     if (form_value(body, "vmin", vmin_text, sizeof(vmin_text))) {
         vmin = strtof(vmin_text, nullptr);
     }
+    if (form_value(body, "vmax", vmax_text, sizeof(vmax_text))) {
+        vmax = strtof(vmax_text, nullptr);
+    }
+    if (form_value(body, "accel", accel_text, sizeof(accel_text))) {
+        accel = strtof(accel_text, nullptr);
+    }
 
-    if (kp < 0.0f || ki < 0.0f || vmin < 0.0f) {
+    if (kp < 0.0f || ki < 0.0f || kd < 0.0f || vmin < 0.0f || vmax < 0.1f ||
+        vmax > 10.0f || accel < 0.05f || accel > 2.0f) {
         return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST,
                                    "Valores invalidos");
     }
 
-    Motor::getInstance()->setControlGains(kp, ki, vmin);
+    Motor::getInstance()->setControlGains(kp, ki, kd, vmin, vmax, accel);
     return httpd_resp_sendstr(request, "Control guardado");
 }
 
@@ -636,12 +661,13 @@ static esp_err_t status_handler(httpd_req_t *request) {
     net_get_ssid(ssid, sizeof(ssid));
     load_repo(repo, sizeof(repo));
 
-    char json[768];
+    char json[896];
     snprintf(json, sizeof(json),
              "{\"mode\":%d,\"connected\":%s,\"ap\":%s,\"ip\":\"%s\","
              "\"ssid\":\"%s\",\"version\":\"%s\",\"state\":\"%s\","
              "\"repo\":\"%s\",\"update\":%s,\"heap\":%u,"
-             "\"ctrl\":{\"kp\":%.2f,\"ki\":%.2f,\"vmin\":%.3f,"
+             "\"ctrl\":{\"kp\":%.2f,\"ki\":%.2f,\"kd\":%.2f,\"vmin\":%.3f,"
+             "\"vmax\":%.3f,\"accel\":%.3f,"
              "\"ref\":%.3f,\"meas\":%.3f,\"out\":%d},"
              "\"ota\":{\"state\":%d,\"progress\":%d,\"message\":\"%s\"}}",
              (int)net_get_mode(), net_is_connected() ? "true" : "false",
@@ -651,7 +677,10 @@ static esp_err_t status_handler(httpd_req_t *request) {
              s_update_available ? "true" : "false",
              (unsigned)esp_get_free_heap_size(),
              Motor::getInstance()->getKp(), Motor::getInstance()->getKi(),
+             Motor::getInstance()->getKd(),
              Motor::getInstance()->getMinSpeed(),
+             Motor::getInstance()->getMaxSpeed(),
+             Motor::getInstance()->getAccel(),
              Motor::getInstance()->getReferenceSpeed(),
              Motor::getInstance()->getMeasuredSpeed(),
              Motor::getInstance()->getOutputUnits(), s_ota_state,

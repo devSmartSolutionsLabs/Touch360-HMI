@@ -1,5 +1,26 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — PID, arranque suave y velocidad máxima configurable
+
+- El lazo pasa de PI a **PID** con derivada sobre la medición (sin *derivative
+  kick*), filtrada (`0.8·prev + 0.2·nuevo`) por el ruido de 1 pulso/vuelta.
+- **Anti-windup condicional**: no integra si la salida está saturada y el error
+  empuja en el mismo sentido.
+- **Arranque suave**: el empujón mínimo de 80 unidades ya no es un escalón;
+  sube linealmente de 0 a 80 en 1500 ms hasta el primer pulso.
+- **Límite de pendiente de salida** (slew rate) de 400 unidades/s: la salida
+  nunca salta y tarda ~3 s en ir de 0 a 1200 (coincide con la rampa del VFD).
+- **Velocidad máxima configurable** (`vMaxScale`): la web fija el 100 % en
+  rev/s y el slider de la HMI se interpreta como porcentaje.
+- **Aceleración configurable** (`accel`) usada por el perfil de subida y bajada.
+- Web → Control de velocidad: campos **Kp, Ki, Kd, v_min, v_max y aceleración**,
+  lectura en vivo de real/referencia/salida y guardado en NVS.
+- Nuevas claves NVS: `ctrl/kd_x100`, `ctrl/vmax_x1000`, `ctrl/accel_x1000`.
+- Migración `ctrl/ver = 2`: al actualizar desde la versión PI se resetean las
+  ganancias a los valores suaves por defecto (Kp=50, Ki=10, Kd=2, v_min=0.3,
+  v_max=3.0, a=0.5).
+- `CTRL_SAVE` registra ahora kp, ki, kd, vmin, vmax y aceleración.
+
 ## 2026-11-29 — Lazo cerrado de velocidad
 
 - Velocidad real medida con el sensor de vueltas (1 pulso/vuelta) por flanco,

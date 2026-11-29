@@ -38,12 +38,19 @@ Motor::Motor(const char * name)
 	  measSpeed(0.0f),
 	  piIntegral(0.0f),
 	  vPeak(0.0f),
-	  kp(80.0f),
-	  ki(30.0f),
+	  kp(50.0f),
+	  ki(10.0f),
+	  kd(2.0f),
 	  vMin(0.3f),
+	  vMaxScale(3.0f),
+	  accel(0.5f),
+	  derivFiltered(0.0f),
+	  lastMeas(0.0f),
+	  lastOutput(0.0f),
 	  pulseSeen(false),
 	  lastPulseUs(0),
 	  lastProfileUs(0),
+	  startUs(0),
 	  controlCounter(0) {
 	this->maxAngularVelocity = this->control->getMaxVelocity();
 	this->maxSpinsQuantity =
@@ -89,14 +96,20 @@ void Motor::enterRunning(bool resetSpins) {
 	this->refSpeed = 0.0f;
 	this->measSpeed = 0.0f;
 	this->piIntegral = 0.0f;
+	this->derivFiltered = 0.0f;
+	this->lastMeas = 0.0f;
+	this->lastOutput = 0.0f;
 	this->pulseSeen = false;
 	this->controlCounter = 0;
 	this->lastPulseUs = esp_timer_get_time();
 	this->lastProfileUs = this->lastPulseUs;
+	this->startUs = this->lastPulseUs;
 
-	const float vmax = this->maxAngularVelocity * 3.0f / 1200.0f;
+	const float vmax = this->maxAngularVelocity * this->vMaxScale / 1200.0f;
 	const float crawl = (this->vMin < vmax) ? this->vMin : vmax;
-	this->vPeak = sqrtf((float)this->maxSpinsQuantity + crawl * crawl * 0.5f);
+	this->vPeak =
+	    sqrtf(this->accel * (float)this->maxSpinsQuantity +
+	          crawl * crawl * 0.5f);
 	if(this->vPeak > vmax) {
 		this->vPeak = vmax;
 	}
@@ -291,22 +304,64 @@ float Motor::getKp() const { return this->kp; }
 
 float Motor::getKi() const { return this->ki; }
 
+float Motor::getKd() const { return this->kd; }
+
 float Motor::getMinSpeed() const { return this->vMin; }
+
+float Motor::getMaxSpeed() const { return this->vMaxScale; }
+
+float Motor::getAccel() const { return this->accel; }
 
 void Motor::loadControlGains() {
 	nvs_handle_t handle;
-	if(nvs_open("ctrl", NVS_READONLY, &handle) != ESP_OK) {
+	if(nvs_open("ctrl", NVS_READWRITE, &handle) != ESP_OK) {
 		return;
 	}
 	uint32_t value = 0;
+
+	/* Migración: la versión 1 usaba PI con valores más agresivos. Al pasar a
+	 * PID reseteamos una vez a los valores suaves por defecto. */
+	uint32_t version = 0;
+	nvs_get_u32(handle, "ver", &version);
+	if(version < 2) {
+		this->kp = 50.0f;
+		this->ki = 10.0f;
+		this->kd = 2.0f;
+		this->vMin = 0.3f;
+		this->vMaxScale = 3.0f;
+		this->accel = 0.5f;
+		nvs_set_u32(handle, "kp_x100", (uint32_t)(this->kp * 100.0f + 0.5f));
+		nvs_set_u32(handle, "ki_x100", (uint32_t)(this->ki * 100.0f + 0.5f));
+		nvs_set_u32(handle, "kd_x100", (uint32_t)(this->kd * 100.0f + 0.5f));
+		nvs_set_u32(handle, "vmin_x1000",
+		            (uint32_t)(this->vMin * 1000.0f + 0.5f));
+		nvs_set_u32(handle, "vmax_x1000",
+		            (uint32_t)(this->vMaxScale * 1000.0f + 0.5f));
+		nvs_set_u32(handle, "accel_x1000",
+		            (uint32_t)(this->accel * 1000.0f + 0.5f));
+		nvs_set_u32(handle, "ver", 2);
+		nvs_commit(handle);
+		nvs_close(handle);
+		return;
+	}
+
 	if(nvs_get_u32(handle, "kp_x100", &value) == ESP_OK) {
 		this->kp = value / 100.0f;
 	}
 	if(nvs_get_u32(handle, "ki_x100", &value) == ESP_OK) {
 		this->ki = value / 100.0f;
 	}
+	if(nvs_get_u32(handle, "kd_x100", &value) == ESP_OK) {
+		this->kd = value / 100.0f;
+	}
 	if(nvs_get_u32(handle, "vmin_x1000", &value) == ESP_OK) {
 		this->vMin = value / 1000.0f;
+	}
+	if(nvs_get_u32(handle, "vmax_x1000", &value) == ESP_OK) {
+		this->vMaxScale = value / 1000.0f;
+	}
+	if(nvs_get_u32(handle, "accel_x1000", &value) == ESP_OK) {
+		this->accel = value / 1000.0f;
 	}
 	nvs_close(handle);
 }
@@ -318,33 +373,55 @@ void Motor::saveControlGains() {
 	}
 	nvs_set_u32(handle, "kp_x100", (uint32_t)(this->kp * 100.0f + 0.5f));
 	nvs_set_u32(handle, "ki_x100", (uint32_t)(this->ki * 100.0f + 0.5f));
+	nvs_set_u32(handle, "kd_x100", (uint32_t)(this->kd * 100.0f + 0.5f));
 	nvs_set_u32(handle, "vmin_x1000",
 	            (uint32_t)(this->vMin * 1000.0f + 0.5f));
+	nvs_set_u32(handle, "vmax_x1000",
+	            (uint32_t)(this->vMaxScale * 1000.0f + 0.5f));
+	nvs_set_u32(handle, "accel_x1000",
+	            (uint32_t)(this->accel * 1000.0f + 0.5f));
+	nvs_set_u32(handle, "ver", 2);
 	nvs_commit(handle);
 	nvs_close(handle);
 }
 
-void Motor::setControlGains(float newKp, float newKi, float minSpeed) {
+void Motor::setControlGains(float newKp, float newKi, float newKd,
+                            float minSpeed, float maxSpeed, float accel) {
 	if(newKp < 0.0f) newKp = 0.0f;
 	if(newKi < 0.0f) newKi = 0.0f;
+	if(newKd < 0.0f) newKd = 0.0f;
 	if(minSpeed < 0.0f) minSpeed = 0.0f;
+	if(maxSpeed < 0.1f) maxSpeed = 0.1f;
+	if(maxSpeed > 10.0f) maxSpeed = 10.0f;
+	if(accel < 0.05f) accel = 0.05f;
+	if(accel > 2.0f) accel = 2.0f;
 	this->kp = newKp;
 	this->ki = newKi;
+	this->kd = newKd;
 	this->vMin = minSpeed;
+	this->vMaxScale = maxSpeed;
+	this->accel = accel;
 	this->saveControlGains();
-	log_event("CTRL_SAVE kp=%.1f ki=%.1f vmin=%.2f", this->kp, this->ki,
-	          this->vMin);
+	log_event("CTRL_SAVE kp=%.1f ki=%.1f kd=%.1f vmin=%.2f vmax=%.2f a=%.2f",
+	          this->kp, this->ki, this->kd, this->vMin, this->vMaxScale,
+	          this->accel);
 }
 
 void Motor::updateSpeedLoop(float dt) {
-	const float a = 1.0f; // rev/s^2
-	const float vmax = this->maxAngularVelocity * 3.0f / 1200.0f;
+	/* Pendiente máxima de salida: 400 unidades/s (0->1200 en 3 s). */
+	const float slewRate = 400.0f;
+	/* Rampa del empujón de arranque: mínimo 80 unidades en 1500 ms. */
+	const float startMin = 80.0f;
+	const float startRampSec = 1.5f;
+
+	const float a = this->accel;
+	const float vmax = this->maxAngularVelocity * this->vMaxScale / 1200.0f;
 	const float crawl = (this->vMin < vmax) ? this->vMin : vmax;
 	const float remaining =
 	    (float)this->maxSpinsQuantity - (float)this->currentSpinsQuantity;
 
 	this->vPeak =
-	    sqrtf((float)this->maxSpinsQuantity + crawl * crawl * 0.5f);
+	    sqrtf(a * (float)this->maxSpinsQuantity + crawl * crawl * 0.5f);
 	if(this->vPeak > vmax) {
 		this->vPeak = vmax;
 	}
@@ -381,18 +458,51 @@ void Motor::updateSpeedLoop(float dt) {
 	}
 	this->controlCounter = 0;
 
+	/* PID con derivada sobre la medición (evita derivative kick). */
 	const float error = this->refSpeed - this->measSpeed;
-	this->piIntegral += error * 0.02f;
-	if(this->piIntegral > 2000.0f) this->piIntegral = 2000.0f;
-	if(this->piIntegral < -2000.0f) this->piIntegral = -2000.0f;
+
+	/* Anti-windup condicional: no integrar si saturado y el error empuja
+	 * más allá del límite. */
+	const bool saturatedHigh = (this->lastOutput >= 1199.0f) && (error > 0.0f);
+	const bool saturatedLow = (this->lastOutput <= 1.0f) && (error < 0.0f);
+	if(!saturatedHigh && !saturatedLow) {
+		this->piIntegral += error * 0.02f;
+		if(this->piIntegral > 2000.0f) this->piIntegral = 2000.0f;
+		if(this->piIntegral < -2000.0f) this->piIntegral = -2000.0f;
+	}
+
+	/* Derivada de la medición filtrada. */
+	const float deriv = -(this->measSpeed - this->lastMeas) / 0.02f;
+	this->derivFiltered = 0.8f * this->derivFiltered + 0.2f * deriv;
+	this->lastMeas = this->measSpeed;
 
 	float output = 400.0f * this->refSpeed + this->kp * error +
-	               this->ki * this->piIntegral;
-	if(!this->pulseSeen && this->refSpeed > 0.05f && output < 80.0f) {
-		output = 80.0f;
+	               this->ki * this->piIntegral + this->kd * this->derivFiltered;
+
+	/* Empujón de arranque rampeado hasta el primer pulso. */
+	if(!this->pulseSeen && this->refSpeed > 0.05f) {
+		const float elapsed = (esp_timer_get_time() - this->startUs) / 1000000.0f;
+		float ramp = startMin * (elapsed / startRampSec);
+		if(ramp > startMin) {
+			ramp = startMin;
+		}
+		if(output < ramp) {
+			output = ramp;
+		}
 	}
+
 	if(output < 0.0f) output = 0.0f;
 	if(output > 1200.0f) output = 1200.0f;
+
+	/* Límite de pendiente de la salida (slew rate). */
+	const float maxStep = slewRate * 0.02f;
+	if(output > this->lastOutput + maxStep) {
+		output = this->lastOutput + maxStep;
+	}
+	if(output < this->lastOutput - maxStep) {
+		output = this->lastOutput - maxStep;
+	}
+	this->lastOutput = output;
 	this->angularVelocity = (int)output;
 
 	/* Protección: sin pulsos durante 10 s en marcha. */

@@ -49,10 +49,17 @@ class Motor : public Thread {
 		float vPeak;
 		float kp;
 		float ki;
+		float kd;
 		float vMin;
+		float vMaxScale;
+		float accel;
+		float derivFiltered;
+		float lastMeas;
+		float lastOutput;
 		bool pulseSeen;
 		int64_t lastPulseUs;
 		int64_t lastProfileUs;
+		int64_t startUs;
 		int controlCounter;
 
 		void loadControlGains();
@@ -99,8 +106,12 @@ class Motor : public Thread {
 		int getOutputUnits() const;
 		float getKp() const;
 		float getKi() const;
+		float getKd() const;
 		float getMinSpeed() const;
-		void setControlGains(float kp, float ki, float minSpeed);
+		float getMaxSpeed() const;
+		float getAccel() const;
+		void setControlGains(float kp, float ki, float kd, float minSpeed,
+		                     float maxSpeed, float accel);
 		void saveControlGains();
 
 		/* Acciones de la máquina de estados. */
