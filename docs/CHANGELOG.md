@@ -1,5 +1,12 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Bloqueo de nombres (edit) por estado
+
+- `edtPaper1/2/3` se deshabilitan en RUNNING, PAUSED y STOPPED.
+- `sendConfigValues()` reafirma el bloqueo al abrir Configuración/arrancar HMI.
+- Guarda en `0x1070`: si llega un nombre en esos estados se ignora y se
+  reenvían los nombres guardados.
+
 ## 2026-11-29 — Fase 7: validación de memoria
 
 - Log de heap al arrancar y cada 30 s (`heap` y `heap mínimo`).

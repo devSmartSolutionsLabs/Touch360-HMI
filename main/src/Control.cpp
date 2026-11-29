@@ -161,6 +161,9 @@ static void sendConfigValues(Control *control) {
 	     ++index) {
 		Stone_HMI_Set_Enable(spinnerWidgets[index], !configLocked);
 	}
+	Stone_HMI_Set_Enable("edtPaper1", !configLocked);
+	Stone_HMI_Set_Enable("edtPaper2", !configLocked);
+	Stone_HMI_Set_Enable("edtPaper3", !configLocked);
 	Stone_HMI_Set_Enable("slider1", state != MachineState::STOPPED);
 
 	s_config_sent = true;
@@ -168,6 +171,15 @@ static void sendConfigValues(Control *control) {
 
 /* Nombre editado (0x1070): nombre del widget + texto. */
 static bool handleEditName(Control *control) {
+	/* En RUNNING/PAUSED/STOPPED los nombres están bloqueados. */
+	const MachineState state = Motor::getInstance()->getState();
+	if (state == MachineState::RUNNING ||
+	    state == MachineState::PAUSED ||
+	    state == MachineState::STOPPED) {
+		sendConfigValues(control);
+		return true;
+	}
+
 	static const char *edits[] = {"edtPaper1", "edtPaper2", "edtPaper3"};
 
 	for (unsigned int index = 0; index < 3; ++index) {
