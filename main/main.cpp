@@ -5,6 +5,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "log_store.hpp"
+#include "time_sync.hpp"
 #include "network.hpp"
 #include "web_server.hpp"
 #include "nvs_flash.h"
@@ -24,6 +25,7 @@ extern "C" void app_main(void) {
 
     ESP_LOGI(TAG, "Touch360 HMI (port ESP-IDF del codigo de la rama)");
     log_store_init();
+    time_sync_init();
     log_event("BOOT version=%s", esp_app_get_description()->version);
     network_init();
     web_server_start();

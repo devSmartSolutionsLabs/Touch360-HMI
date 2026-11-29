@@ -10,7 +10,9 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/timers.h"
+#include "log_store.hpp"
 #include "nvs.h"
+#include "time_sync.hpp"
 
 static const char *TAG = "net";
 
@@ -138,6 +140,7 @@ static void stop_ap(void) {
     s_ap_on = false;
     esp_wifi_set_mode(WIFI_MODE_STA);
     ESP_LOGI(TAG, "AP apagado");
+    log_event("AP_OFF");
 }
 
 static void retry_timer_cb(TimerHandle_t timer) {
@@ -181,7 +184,8 @@ static void start_ap(void) {
     s_mode = NET_MODE_AP;
     snprintf(s_ssid, sizeof(s_ssid), "%s", AP_SSID);
     update_ip();
-    ESP_LOGI(TAG, "AP '%s' en %s", AP_SSID, s_ip);
+    ESP_LOGI(TAG, "AP \x27%s\x27 en %s", AP_SSID, s_ip);
+    log_event("AP_ON %s", AP_SSID);
 }
 
 static void start_sta(void) {
@@ -260,6 +264,8 @@ static void wifi_event_handler(void *argument,
                 if (s_retry_timer != nullptr) {
                     xTimerStart(s_retry_timer, 0);
                 }
+                time_sync_save();
+                log_event("NET_LOST");
                 ESP_LOGW(TAG, "STA desconectado");
                 break;
 
@@ -277,7 +283,9 @@ static void wifi_event_handler(void *argument,
         if (s_ap_on) {
             stop_ap();
         }
-        ESP_LOGI(TAG, "IP %s en '%s'", s_ip, s_ssid);
+        ESP_LOGI(TAG, "IP %s en \x27%s\x27", s_ip, s_ssid);
+        log_event("NET_CONNECTED %s %s", s_ssid, s_ip);
+        time_sync_start_sntp();
     }
 }
 

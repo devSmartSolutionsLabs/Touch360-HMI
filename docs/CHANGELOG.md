@@ -1,5 +1,18 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Hora por Internet con respaldo y logs de red
+
+- SNTP (`pool.ntp.org`) al conectar WiFi; zona horaria `PET-5` (Perú).
+- La hora se guarda en NVS (`time/last`):
+  - al sincronizar,
+  - cada 30 minutos,
+  - al perder la conexión.
+- Al arrancar se recupera la última hora de NVS; sin Internet el reloj sigue
+  corriendo desde ese valor (hora “supuesta” = última + tiempo de ejecución).
+- Nuevos eventos en el log: `TIME_SYNCED`, `TIME_FROM_NVS`, `TIME_UNSYNCED`,
+  `SNTP_START`, `NET_CONNECTED`, `NET_LOST`, `AP_ON`, `AP_OFF`.
+- El visor `/logs` muestra estas descripciones en español.
+
 ## 2026-11-29 — Fix: /logs daba 404
 
 - El servidor HTTP admite 8 rutas por defecto y ya había 10 registradas, por

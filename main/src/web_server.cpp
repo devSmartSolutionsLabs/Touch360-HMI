@@ -485,7 +485,15 @@ var NAMES = {
   TEST_OFF: 'Modo test desactivado',
   RESTART: 'Reinicio de ciclo',
   START_REJECTED: 'Inicio rechazado',
-  PAPER_CUT: 'Corte de papel'
+  PAPER_CUT: 'Corte de papel',
+  TIME_SYNCED: 'Hora sincronizada por Internet',
+  TIME_FROM_NVS: 'Hora recuperada de memoria',
+  TIME_UNSYNCED: 'Sin hora de Internet (uptime)',
+  SNTP_START: 'Servicio de hora iniciado',
+  NET_CONNECTED: 'WiFi/Internet conectado',
+  NET_LOST: 'WiFi/Internet perdido',
+  AP_ON: 'Punto de acceso activado',
+  AP_OFF: 'Punto de acceso desactivado'
 };
 function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
