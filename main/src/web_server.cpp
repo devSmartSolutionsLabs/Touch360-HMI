@@ -250,57 +250,182 @@ static void ota_task(void *argument) {
 /* ------------------------------------------------------------------ */
 /* HTML                                                                */
 /* ------------------------------------------------------------------ */
-static const char *INDEX_HTML =
-    "<!DOCTYPE html><html><head><meta charset='utf-8'>"
-    "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-    "<title>Touch360</title>"
-    "<style>body{font-family:sans-serif;margin:16px;background:#f7f7f7}"
-    "section{background:#fff;border-radius:8px;padding:12px;margin-bottom:12px;"
-    "box-shadow:0 1px 3px #ccc}input,button{padding:8px;margin:4px 0;width:100%;"
-    "box-sizing:border-box}button{cursor:pointer}pre{background:#eee;padding:8px;"
-    "white-space:pre-wrap;word-break:break-all}</style></head><body>"
-    "<h1>Bobinadora Touch360</h1>"
-    "<section><h2>WiFi</h2>"
-    "<label>Red (SSID)<input id='ssid'></label>"
-    "<label>Contrase&ntilde;a<input id='pass' type='password'></label>"
-    "<button onclick='scan()'>Escanear redes</button>"
-    "<button onclick='connect()'>Conectar</button>"
-    "<pre id='scanout'></pre></section>"
-    "<section><h2>Firmware</h2>"
-    "<label>Repo GitHub (owner/repo)<input id='repo' placeholder='owner/repo'></label>"
-    "<button onclick='saveRepo()'>Guardar repo</button>"
-    "<button onclick='checkOta()'>Buscar actualizaci&oacute;n</button>"
-    "<button id='install' onclick='installOta()' disabled>Instalar</button>"
-    "<pre id='ota'>...</pre></section>"
-    "<section><h2>Estado</h2><pre id='status'>...</pre>"
-    "<button onclick=\"window.open('/logs')\">Ver logs cr&iacute;ticos</button>"
-    "</section>"
-    "<script>"
-    "function show(id,t){document.getElementById(id).textContent=t;}"
-    "async function refresh(){try{const r=await fetch('/status');const j=await r.json();"
-    "show('status',JSON.stringify(j,null,2));"
-    "if(j.repo)document.getElementById('repo').value=j.repo;"
-    "if(j.ota){show('ota',j.ota.message+' ('+j.ota.progress+'%)');"
-    "document.getElementById('install').disabled="
-    "!(j.update && j.ota.state===0 && (j.state==='IDLE'||j.state==='COMPLETED'));}}catch(e){}}"
-    "async function scan(){const r=await fetch('/scan');const j=await r.json();"
-    "show('scanout',j.map(x=>x.ssid+' ('+x.rssi+' dBm)').join('\\n'));}"
-    "async function connect(){const ssid=document.getElementById('ssid').value;"
-    "const p=document.getElementById('pass').value;"
-    "const r=await fetch('/connect',{method:'POST',"
-    "headers:{'Content-Type':'application/x-www-form-urlencoded'},"
-    "body:'ssid='+encodeURIComponent(ssid)+'&pass='+encodeURIComponent(p)});"
-    "alert(await r.text());refresh();}"
-    "async function saveRepo(){const repo=document.getElementById('repo').value;"
-    "const r=await fetch('/ota/repo',{method:'POST',"
-    "headers:{'Content-Type':'application/x-www-form-urlencoded'},"
-    "body:'repo='+encodeURIComponent(repo)});alert(await r.text());refresh();}"
-    "async function checkOta(){show('ota','Consultando...');const r=await fetch('/check');"
-    "const j=await r.json();show('ota',j.message);refresh();}"
-    "async function installOta(){if(!confirm('Instalar firmware nuevo?'))return;"
-    "const r=await fetch('/update',{method:'POST'});alert(await r.text());refresh();}"
-    "setInterval(refresh,3000);refresh();"
-    "</script></body></html>";
+static const char *INDEX_HTML = R"PAGE(
+<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bobinadora Touch360</title>
+<style>
+:root{--bg:#0b1220;--card:#121c2e;--line:#22314a;--accent:#22d3ee;--accent2:#0ea5e9;--text:#e5edf7;--muted:#93a4bd;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:24px 16px 40px;font-family:system-ui,"Segoe UI",Roboto,Arial,sans-serif;color:var(--text);background:radial-gradient(1100px 550px at 15% -10%,#12304d 0%,#0b1220 55%,#070c15 100%)}
+.wrap{max-width:780px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+h1{font-size:1.35rem;margin:0;font-weight:700;letter-spacing:.3px}
+h1 em{font-style:normal;color:var(--accent)}
+.badge{padding:5px 11px;border-radius:999px;background:#082f3a;border:1px solid #0e7490;color:var(--accent);font-size:.78rem;font-weight:600}
+.card{background:linear-gradient(180deg,rgba(24,36,56,.96),rgba(13,21,35,.96));border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.card h2{margin:0 0 12px;font-size:.78rem;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent);font-weight:700}
+label{display:block;margin:10px 0 5px;font-size:.78rem;color:var(--muted);letter-spacing:.4px}
+input{width:100%;padding:12px 13px;border-radius:10px;border:1px solid #2a3b57;background:#0a1322;color:var(--text);font-size:.95rem;outline:none;transition:.18s}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(34,211,238,.12)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+button{flex:1;min-width:130px;padding:11px 14px;border-radius:10px;border:1px solid #2f4463;background:#17243a;color:var(--text);font-weight:600;font-size:.9rem;cursor:pointer;transition:.18s}
+button:hover{transform:translateY(-1px);border-color:var(--accent);color:#fff}
+button.primary{background:linear-gradient(90deg,var(--accent2),var(--accent));border:0;color:#04131c}
+button.danger{background:#391a22;border-color:#7f1d1d;color:#fecaca}
+button:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.list{margin-top:12px;max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:#0a1322}
+.net{display:flex;justify-content:space-between;gap:10px;padding:11px 13px;border-bottom:1px solid #1b2a42;font-size:.88rem;cursor:pointer}
+.net:last-child{border-bottom:0}
+.net:hover{background:#122136}
+.muted{color:var(--muted);font-size:.8rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kv{background:#0a1322;border:1px solid #1e2d46;border-radius:10px;padding:11px}
+.kv .k{font-size:.68rem;letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
+.kv .v{margin-top:3px;font-size:1rem;font-weight:600;word-break:break-all}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.74rem;font-weight:700;letter-spacing:.3px}
+.pill.idle,.pill.completed{background:#06281a;border:1px solid #166534;color:#4ade80}
+.pill.running{background:#062e3a;border:1px solid #0e7490;color:#67e8f9}
+.pill.paused,.pill.stopped{background:#33200a;border:1px solid #92400e;color:#fbbf24}
+.pill.test{background:#1b1740;border:1px solid #4338ca;color:#a5b4fc}
+.bar{height:10px;margin-top:12px;border-radius:999px;background:#0a1322;border:1px solid #1e2d46;overflow:hidden}
+.bar>div{height:100%;width:0;background:linear-gradient(90deg,var(--accent2),var(--accent));transition:width .35s}
+.msg{min-height:1.2em;margin-top:10px;font-size:.82rem;color:var(--muted)}
+a{color:var(--accent)}
+footer{text-align:center;color:#5d718f;font-size:.72rem;margin-top:18px}
+</style></head>
+<body><div class="wrap">
+<header><h1>Bobinadora <em>Touch360</em></h1><div class="badge" id="ver">v--</div></header>
+
+<section class="card"><h2>WiFi</h2>
+<label>Red</label><input id="ssid" placeholder="Nombre de la red" autocomplete="off">
+<label>Contrasena</label><input id="pass" type="password" placeholder="********">
+<div class="row"><button onclick="scan()">Escanear redes</button><button class="primary" onclick="connectWifi()">Conectar</button></div>
+<div class="list" id="nets"></div>
+<div class="msg" id="wifimsg"></div></section>
+
+<section class="card"><h2>Firmware</h2>
+<label>Repositorio GitHub (owner/repo)</label><input id="repo" placeholder="owner/repo" autocomplete="off">
+<div class="row"><button onclick="saveRepo()">Guardar repo</button><button onclick="checkOta()">Buscar actualizacion</button></div>
+<div class="row"><button id="install" class="primary" onclick="installOta()" disabled>Instalar actualizacion</button></div>
+<div class="bar"><div id="otabar"></div></div>
+<div class="msg" id="otamsg"></div></section>
+
+<section class="card"><h2>Estado</h2>
+<div class="grid">
+<div class="kv"><div class="k">Maquina</div><div class="v"><span id="st" class="pill idle">--</span></div></div>
+<div class="kv"><div class="k">Red</div><div class="v" id="net">--</div></div>
+<div class="kv"><div class="k">IP</div><div class="v" id="ip">--</div></div>
+<div class="kv"><div class="k">Heap</div><div class="v" id="heap">--</div></div>
+</div>
+<div class="row"><button onclick="window.open('/logs')">Ver logs criticos</button></div></section>
+
+<footer>Bobinadora Touch360 &middot; ESP32 + HMI STONE</footer>
+</div>
+<script>
+var S = {};
+function el(id) { return document.getElementById(id); }
+function msg(id, text) { el(id).textContent = text || ''; }
+
+async function refresh() {
+  try {
+    var r = await fetch('/status');
+    var j = await r.json();
+    S = j;
+    el('ver').textContent = 'v' + j.version;
+    el('st').textContent = j.state;
+    el('st').className = 'pill ' + j.state.toLowerCase();
+    el('net').textContent = j.ssid || '--';
+    el('ip').textContent = j.ip || '--';
+    el('heap').textContent = Math.round((j.heap || 0) / 1024) + ' KB';
+    if (j.repo) el('repo').value = j.repo;
+    if (j.ota) {
+      el('otabar').style.width = (j.ota.progress || 0) + '%';
+      msg('otamsg', j.ota.message);
+    }
+    el('install').disabled = !(j.update && j.ota && j.ota.state === 0 &&
+      (j.state === 'IDLE' || j.state === 'COMPLETED'));
+  } catch (e) {}
+}
+
+async function scan() {
+  msg('wifimsg', 'Escaneando...');
+  try {
+    var r = await fetch('/scan');
+    var j = await r.json();
+    var box = el('nets');
+    box.innerHTML = '';
+    if (!j.length) {
+      box.innerHTML = '<div class="net muted">No se encontraron redes</div>';
+    }
+    j.forEach(function(n) {
+      var d = document.createElement('div');
+      d.className = 'net';
+      var safe = n.ssid.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      d.innerHTML = '<span>' + safe + '</span><span class="muted">' +
+        n.rssi + ' dBm ' + (n.secure ? '&#128274;' : '') + '</span>';
+      d.onclick = function() { el('ssid').value = n.ssid; };
+      box.appendChild(d);
+    });
+    msg('wifimsg', '');
+  } catch (e) { msg('wifimsg', 'Error al escanear'); }
+}
+
+async function connectWifi() {
+  msg('wifimsg', 'Conectando...');
+  try {
+    var r = await fetch('/connect', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'ssid=' + encodeURIComponent(el('ssid').value) +
+            '&pass=' + encodeURIComponent(el('pass').value)
+    });
+    msg('wifimsg', await r.text());
+    refresh();
+  } catch (e) { msg('wifimsg', 'Error de conexion'); }
+}
+
+async function saveRepo() {
+  msg('otamsg', 'Guardando...');
+  try {
+    var r = await fetch('/ota/repo', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'repo=' + encodeURIComponent(el('repo').value)
+    });
+    msg('otamsg', await r.text());
+    refresh();
+  } catch (e) { msg('otamsg', 'Error al guardar'); }
+}
+
+async function checkOta() {
+  msg('otamsg', 'Consultando GitHub...');
+  try {
+    var r = await fetch('/check');
+    var j = await r.json();
+    msg('otamsg', j.message);
+    refresh();
+  } catch (e) { msg('otamsg', 'No se pudo consultar'); }
+}
+
+async function installOta() {
+  if (!confirm('Instalar el firmware nuevo? No apague el equipo.')) return;
+  msg('otamsg', 'Iniciando OTA...');
+  try {
+    var r = await fetch('/update', {method: 'POST'});
+    msg('otamsg', await r.text());
+    refresh();
+  } catch (e) { msg('otamsg', 'Error al iniciar OTA'); }
+}
+
+setInterval(refresh, 3000);
+refresh();
+</script>
+</body></html>
+)PAGE";
+
 
 /* ------------------------------------------------------------------ */
 /* Handlers                                                            */

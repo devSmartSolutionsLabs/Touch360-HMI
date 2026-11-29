@@ -1,5 +1,15 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Interfaz web renovada
+
+- Rediseño oscuro: fondo con degradado, tarjetas, tipografía limpia y acentos
+  cian.
+- WiFi: lista de redes clicable, mensajes en línea (sin `alert`).
+- Firmware: barra de progreso de OTA, botón de instalación habilitado solo si
+  hay actualización y la máquina está en IDLE/COMPLETED.
+- Estado: tarjetas con el estado de máquina (badge por color), red, IP y heap.
+- Botón directo a `/logs`.
+
 ## 2026-11-29 — Bloqueo de nombres (edit) por estado
 
 - `edtPaper1/2/3` se deshabilitan en RUNNING, PAUSED y STOPPED.
