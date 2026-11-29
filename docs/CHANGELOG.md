@@ -1,5 +1,16 @@
 # Changelog Touch360 HMI
 
+## 2026-11-29 — Bloqueo de radios en RUNNING/STOPPED
+
+- Los radio buttons `typeSelected1/2/3` se deshabilitan con
+  `Stone_HMI_Set_Enable(..., false)` mientras la máquina está en `RUNNING` o
+  `STOPPED`, y se vuelven a habilitar en IDLE, PAUSED, COMPLETED y TEST.
+- El Watcher aplica el bloqueo por estado y lo reenvía en el refresco
+  completo (arranque de HMI).
+- Guarda en `0x1030`: si llega un cambio de radio en RUNNING/STOPPED se
+  ignora, se reafirma la selección actual y se reenvía el bloqueo.
+- Al arrancar la HMI (`0x0000`) se reafirma el bloqueo según el estado.
+
 ## 2026-11-29 — Sincronización del radio y refresco completo de la UI
 
 - El rollo seleccionado se guarda en NVS (`global/selectedRoll`).

@@ -42,6 +42,7 @@ void Watcher::run(void *data) {
     int lastPercent = -1;
     uint64_t lastColor = 0;
     int lastImgStop = -1;
+    int lastRadioEnabled = -1;
     bool initialized = false;
     int refreshCounter = 0;
     uint32_t lastGeneration = 0;
@@ -74,6 +75,17 @@ void Watcher::run(void *data) {
         const StopReason reason = motor->getStopReason();
         const unsigned int current = motor->getCurrentSpinsQuantity();
         const unsigned int maxSpins = motor->getMaxSpinsQuantity();
+
+        /* Radios bloqueados en RUNNING y STOPPED. */
+        const bool radioEnabled =
+            !(state == MachineState::RUNNING ||
+              state == MachineState::STOPPED);
+        if (!initialized || (int)radioEnabled != lastRadioEnabled) {
+            Stone_HMI_Set_Enable("typeSelected1", radioEnabled);
+            Stone_HMI_Set_Enable("typeSelected2", radioEnabled);
+            Stone_HMI_Set_Enable("typeSelected3", radioEnabled);
+            lastRadioEnabled = radioEnabled;
+        }
 
         String info;
         switch (state) {

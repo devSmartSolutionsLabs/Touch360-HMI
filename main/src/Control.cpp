@@ -242,6 +242,18 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 			applyRadioToHmi(roll);
 			s_radio_known = true;
 
+			/* Reafirmar el bloqueo de radios según el estado. */
+			{
+				const bool locked =
+				    Motor::getInstance()->getState() ==
+				        MachineState::RUNNING ||
+				    Motor::getInstance()->getState() ==
+				        MachineState::STOPPED;
+				Stone_HMI_Set_Enable("typeSelected1", !locked);
+				Stone_HMI_Set_Enable("typeSelected2", !locked);
+				Stone_HMI_Set_Enable("typeSelected3", !locked);
+			}
+
 			/* Refresco completo de la interfaz en el Watcher. */
 			++s_ui_generation;
 
@@ -308,6 +320,18 @@ void Control::processMessage(unsigned char * message, size_t length, bool printa
 			return;
 
 		case HMI_CMD_ACK_RADIO_BUTTON_CLICK: // 0x1030: radio button seleccionado
+			/* En RUNNING/STOPPED los radios están bloqueados: ignorar el
+			   cambio y reafirmar la selección y el bloqueo. */
+			if (Motor::getInstance()->getState() ==
+			        MachineState::RUNNING ||
+			    Motor::getInstance()->getState() ==
+			        MachineState::STOPPED) {
+				applyRadioToHmi(s_selectedRoll);
+				Stone_HMI_Set_Enable("typeSelected1", false);
+				Stone_HMI_Set_Enable("typeSelected2", false);
+				Stone_HMI_Set_Enable("typeSelected3", false);
+				return;
+			}
 			if (payload_is("typeSelected1")) {
 				selectRoll(this, 0);
 			} else if (payload_is("typeSelected2")) {
